@@ -82,18 +82,16 @@ DlgPadMap::DlgPadMap(QWidget* pParent)
     pRow->addWidget(m_deck1.modeLabel->parentWidget());
     pRow->addWidget(m_deck2.modeLabel->parentWidget());
 
-    connect(&m_padModeDeck1,
-            &ControlProxy::valueChanged,
-            this,
-            [this](double value) { updateDeck(m_deck1, value); });
-    connect(&m_padModeDeck2,
-            &ControlProxy::valueChanged,
-            this,
-            [this](double value) { updateDeck(m_deck2, value); });
+    m_padModeDeck1.connectValueChanged(this, [this](double value) {
+        updateDeck(m_deck1, value);
+    });
+    m_padModeDeck2.connectValueChanged(this, [this](double value) {
+        updateDeck(m_deck2, value);
+    });
 
-    // Render the initial state (0 = no mode selected yet).
-    updateDeck(m_deck1, 0.0);
-    updateDeck(m_deck2, 0.0);
+    // Render the current state immediately (0 = no mode selected yet).
+    updateDeck(m_deck1, m_padModeDeck1.get());
+    updateDeck(m_deck2, m_padModeDeck2.get());
 }
 
 DlgPadMap::DeckView DlgPadMap::buildDeck(const QString& title) {
