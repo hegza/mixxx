@@ -11,6 +11,7 @@
 
 class ControlObject;
 class DlgDeveloperTools;
+class DlgPadMap;
 class DlgPreferences;
 class DlgKeywheel;
 class GuiTick;
@@ -73,6 +74,8 @@ class MixxxMainWindow : public QMainWindow {
     /// open the developer tools dialog.
     void slotDeveloperTools(bool enable);
     void slotDeveloperToolsClosed();
+    /// open the Inpulse 500 pad map HUD.
+    void slotShowPadMap();
 
     void slotUpdateWindowTitle(TrackPointer pTrack);
 
@@ -148,6 +151,8 @@ class MixxxMainWindow : public QMainWindow {
     bool m_inRebootMixxxView;
 
     DlgDeveloperTools* m_pDeveloperToolsDlg;
+
+    DlgPadMap* m_pPadMapDlg;
 
     DlgPreferences* m_pPrefDlg;
     parented_ptr<DlgKeywheel> m_pKeywheel;

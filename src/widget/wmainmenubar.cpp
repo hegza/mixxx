@@ -331,6 +331,14 @@ void WMainMenuBar::initialize() {
             ConfigKey(kSkinGroup, QStringLiteral("show_preview_decks")));
     pViewMenu->addAction(pViewShowPreviewDeck);
 
+    QString padMapTitle = tr("Inpulse 500 Pad Map");
+    QString padMapText = tr("Shows what the 8 pads do in the current pad mode");
+    auto* pPadMap = new QAction(padMapTitle, this);
+    pPadMap->setStatusTip(padMapText);
+    pPadMap->setWhatsThis(buildWhatsThis(padMapTitle, padMapText));
+    connect(pPadMap, &QAction::triggered, this, &WMainMenuBar::showPadMap);
+    pViewMenu->addAction(pPadMap);
+
 
     QString showCoverArtTitle = tr("Show Cover Art");
     QString showCoverArtText = tr("Show cover art in the Mixxx interface.") +
