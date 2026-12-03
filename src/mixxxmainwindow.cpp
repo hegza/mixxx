@@ -915,11 +915,14 @@ void MixxxMainWindow::connectMenuBar() {
     // is connected.
     auto* pPadMapCheckTimer = new QTimer(this);
     pPadMapCheckTimer->setSingleShot(true);
-    pPadMapCheckTimer->setInterval(1000);
+    pPadMapCheckTimer->setInterval(2000);
     connect(pPadMapCheckTimer, &QTimer::timeout, this, [this]() {
         const auto controllers =
                 m_pCoreServices->getControllerManager()->getControllerList();
+        qWarning() << "PadMap auto-open: found" << controllers.size() << "controllers";
         for (const Controller* pController : controllers) {
+            qWarning() << "  PadMap:" << pController->getName()
+                       << "open=" << pController->isOpen();
             if (pController->isOpen() &&
                     pController->getName().contains(
                             QStringLiteral("Inpulse 500"), Qt::CaseInsensitive)) {
