@@ -30,7 +30,8 @@ EngineDeck::EngineDeck(
           m_activeStemCount(0),
 #endif
           m_pInputConfigured(new ControlObject(ConfigKey(getGroup(), "input_configured"))),
-          m_pPassing(new ControlPushButton(ConfigKey(getGroup(), "passthrough"))) {
+          m_pPassing(new ControlPushButton(ConfigKey(getGroup(), "passthrough"))),
+          m_pPadMode(new ControlObject(ConfigKey(getGroup(), "pad_mode"))) {
     m_pInputConfigured->setReadOnly();
     // Set up passthrough utilities and fields
     m_pPassing->setButtonMode(mixxx::control::ButtonMode::PowerWindow);
