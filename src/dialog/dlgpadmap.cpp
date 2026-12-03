@@ -2,6 +2,7 @@
 
 #include <QColor>
 #include <QGridLayout>
+#include <cmath>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -73,10 +74,20 @@ QString colorToHex(double value) {
     return QStringLiteral("#%1").arg(rgb, 6, 16, QLatin1Char('0'));
 }
 
+double relativeLuminance(const QColor& c) {
+    auto channel = [](int v) {
+        const double d = v / 255.0;
+        return d <= 0.03928 ? d / 12.92 : std::pow((d + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * channel(c.red()) + 0.7152 * channel(c.green()) + 0.0722 * channel(c.blue());
+}
+
+// Picks black or white text for the best WCAG contrast ratio against the bg.
 QString textColorFor(const QString& bgHex) {
-    const QColor c(bgHex);
-    const int lum = (299 * c.red() + 587 * c.green() + 114 * c.blue()) / 1000;
-    return lum > 150 ? QStringLiteral("#000000") : QStringLiteral("#FFFFFF");
+    const double bgLum = relativeLuminance(QColor(bgHex));
+    const double blackContrast = (bgLum + 0.05) / 0.05;
+    const double whiteContrast = 1.05 / (bgLum + 0.05);
+    return whiteContrast > blackContrast ? QStringLiteral("#FFFFFF") : QStringLiteral("#000000");
 }
 }  // namespace
 
