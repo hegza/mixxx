@@ -4,6 +4,7 @@
 #include <QCloseEvent>
 #include <QDebug>
 #include <QFileDialog>
+#include <QTimer>
 #include <QOpenGLContext>
 #include <QUrl>
 
@@ -23,6 +24,8 @@
 #include "widget/winitialglwidget.h"
 #endif
 
+#include "controllers/controller.h"
+#include "controllers/controllermanager.h"
 #include "controllers/keyboard/keyboardeventfilter.h"
 #include "coreservices.h"
 #include "defs_urls.h"
@@ -907,6 +910,25 @@ void MixxxMainWindow::connectMenuBar() {
             this,
             &MixxxMainWindow::slotShowPadMap,
             Qt::UniqueConnection);
+
+    // Auto-open the Inpulse 500 pad map shortly after startup if the controller
+    // is connected.
+    auto* pPadMapCheckTimer = new QTimer(this);
+    pPadMapCheckTimer->setSingleShot(true);
+    pPadMapCheckTimer->setInterval(1000);
+    connect(pPadMapCheckTimer, &QTimer::timeout, this, [this]() {
+        const auto controllers =
+                m_pCoreServices->getControllerManager()->getControllerList();
+        for (const Controller* pController : controllers) {
+            if (pController->isOpen() &&
+                    pController->getName().contains(
+                            QStringLiteral("Inpulse 500"), Qt::CaseInsensitive)) {
+                slotShowPadMap();
+                break;
+            }
+        }
+    });
+    pPadMapCheckTimer->start();
 
     if (m_pCoreServices->getRecordingManager()) {
         connect(m_pCoreServices->getRecordingManager().get(),
