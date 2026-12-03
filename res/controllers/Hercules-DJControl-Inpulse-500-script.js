@@ -588,6 +588,8 @@ DJCi500.Deck = function(deckNumbers, midiChannel) {
                 } else {
                     DJCi500.slicerActive[deck - 1] = false;
                 }
+                // Expose the selected pad mode (1-8) for the QML HUD to read.
+                engine.setValue(deckData.currentDeck, "pad_mode", control - 0x0F + 1);
             },
         });
     }

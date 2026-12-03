@@ -122,6 +122,7 @@ class EngineDeck : public EngineChannel, public AudioDestination {
 
     // Begin vinyl passthrough fields
     QScopedPointer<ControlObject> m_pInputConfigured;
+    QScopedPointer<ControlObject> m_pPadMode;
     ControlPushButton* m_pPassing;
     bool m_bPassthroughIsActive;
     bool m_bPassthroughWasActive;
