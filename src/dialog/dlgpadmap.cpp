@@ -17,6 +17,7 @@ namespace {
 const char* const kDimColor = "#3A3A3A";
 const char* const kLoopActive = "#BFFF00";
 const char* const kSamplerLoaded = "#FF00FF";
+const char* const kFxSelected = "#FF8800";
 // Modes 5-8 are the shift layer of the 4 physical buttons.
 const char* const kModeNames[8] = {
         "Hot cue", "Loop", "Slicer", "Sampler",
@@ -212,6 +213,13 @@ void DlgPadMap::refreshDeck(DeckView& deck, int deckNumber) {
                 if (loaded <= 0.0) {
                     color = QString::fromLatin1(kDimColor);
                 }
+            } else if (mode == 7 && (i == 3 || i == 7)) {
+                // FX1/FX2: orange when that effect unit is routed to this deck.
+                const int unit = (i == 3) ? 1 : 2;
+                const double fxEnabled = readCo(
+                        QStringLiteral("[EffectRack1_EffectUnit%1]").arg(unit),
+                        QStringLiteral("group_[Channel%1]_enable").arg(deckNumber));
+                color = (fxEnabled > 0.0) ? QString::fromLatin1(kFxSelected) : QString::fromLatin1(kDimColor);
             } else if (mode == 7 && i == 6) {
                 // FX filter kill: green when active, red when killed.
                 const QString quickFxGroup = QStringLiteral("[QuickEffectRack1_[Channel%1]]").arg(deckNumber);
