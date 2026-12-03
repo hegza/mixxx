@@ -72,6 +72,7 @@ class WMainMenuBar : public QMenuBar {
     void showKeywheel(bool visible);
     void showPreferences();
     void toggleDeveloperTools(bool toggle);
+    void showPadMap();
     void toggleFullScreen(bool toggle);
     void toggleKeyboardShortcuts(bool toggle);
     void toggleBroadcasting(bool toggle);

@@ -28,6 +28,7 @@
 #include "defs_urls.h"
 #include "dialog/dlgabout.h"
 #include "dialog/dlgdevelopertools.h"
+#include "dialog/dlgpadmap.h"
 #include "dialog/dlgkeywheel.h"
 #include "moc_mixxxmainwindow.cpp"
 #include "preferences/dialog/dlgpreferences.h"
@@ -109,6 +110,7 @@ MixxxMainWindow::MixxxMainWindow(std::shared_ptr<mixxx::CoreServices> pCoreServi
 #endif
           m_inRebootMixxxView(false),
           m_pDeveloperToolsDlg(nullptr),
+          m_pPadMapDlg(nullptr),
           m_pPrefDlg(nullptr),
           m_toolTipsCfg(mixxx::preferences::Tooltips::On) {
     DEBUG_ASSERT(pCoreServices);
@@ -535,6 +537,7 @@ MixxxMainWindow::~MixxxMainWindow() {
 
     qDebug() << t.elapsed(false).debugMillisWithUnit() << "deleting DeveloperToolsDlg";
     delete m_pDeveloperToolsDlg;
+    delete m_pPadMapDlg;
 
 #ifdef __ENGINEPRIME__
     qDebug() << t.elapsed(false).debugMillisWithUnit() << "deleting LibraryExporter";
@@ -899,6 +902,11 @@ void MixxxMainWindow::connectMenuBar() {
             this,
             &MixxxMainWindow::slotDeveloperTools,
             Qt::UniqueConnection);
+    connect(m_pMenuBar,
+            &WMainMenuBar::showPadMap,
+            this,
+            &MixxxMainWindow::slotShowPadMap,
+            Qt::UniqueConnection);
 
     if (m_pCoreServices->getRecordingManager()) {
         connect(m_pCoreServices->getRecordingManager().get(),
@@ -1092,6 +1100,15 @@ void MixxxMainWindow::slotDeveloperTools(bool visible) {
 
 void MixxxMainWindow::slotDeveloperToolsClosed() {
     m_pDeveloperToolsDlg = nullptr;
+}
+
+void MixxxMainWindow::slotShowPadMap() {
+    if (m_pPadMapDlg == nullptr) {
+        m_pPadMapDlg = new DlgPadMap(this);
+    }
+    m_pPadMapDlg->show();
+    m_pPadMapDlg->raise();
+    m_pPadMapDlg->activateWindow();
 }
 
 void MixxxMainWindow::slotViewFullScreen(bool toggle) {
