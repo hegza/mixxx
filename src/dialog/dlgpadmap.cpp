@@ -184,6 +184,12 @@ void DlgPadMap::refreshDeck(const DeckView& deck, int deckNumber) {
             // Sampler: purple only on loaded sample decks.
             const double loaded = readCo(QStringLiteral("[Sampler%1]").arg(i + 1), "track_loaded");
             color = (loaded > 0.0) ? QString::fromLatin1(kSamplerLoaded) : QString::fromLatin1(kDimColor);
+        } else if (mode == 7 && i == 6) {
+            // FX filter kill: green when active, red when killed.
+            const QString quickFxGroup =
+                    QStringLiteral("[QuickEffectRack1_[Channel%1]]").arg(deckNumber);
+            const bool quickFxOn = readCo(quickFxGroup, "enabled") > 0.0;
+            color = quickFxOn ? QStringLiteral("#00FF00") : QStringLiteral("#FF0000");
         }
 
         QLabel* pLabel = deck.padLabels[i];
