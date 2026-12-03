@@ -911,27 +911,21 @@ void MixxxMainWindow::connectMenuBar() {
             &MixxxMainWindow::slotShowPadMap,
             Qt::UniqueConnection);
 
-    // Auto-open the Inpulse 500 pad map shortly after startup if the controller
-    // is connected.
-    auto* pPadMapCheckTimer = new QTimer(this);
-    pPadMapCheckTimer->setSingleShot(true);
-    pPadMapCheckTimer->setInterval(2000);
-    connect(pPadMapCheckTimer, &QTimer::timeout, this, [this]() {
-        const auto controllers =
-                m_pCoreServices->getControllerManager()->getControllerList();
-        qWarning() << "PadMap auto-open: found" << controllers.size() << "controllers";
-        for (const Controller* pController : controllers) {
-            qWarning() << "  PadMap:" << pController->getName()
-                       << "open=" << pController->isOpen();
-            if (pController->isOpen() &&
-                    pController->getName().contains(
-                            QStringLiteral("Inpulse 500"), Qt::CaseInsensitive)) {
-                slotShowPadMap();
-                break;
-            }
-        }
-    });
-    pPadMapCheckTimer->start();
+    // Auto-open the Inpulse 500 pad map whenever the controller connects.
+    connect(m_pCoreServices->getControllerManager().get(),
+            &ControllerManager::devicesChanged,
+            this,
+            [this]() {
+                const auto controllers =
+                        m_pCoreServices->getControllerManager()->getControllerList();
+                for (const Controller* pController : controllers) {
+                    if (pController->getName().contains(
+                                QStringLiteral("Inpulse 500"), Qt::CaseInsensitive)) {
+                        slotShowPadMap();
+                        break;
+                    }
+                }
+            });
 
     if (m_pCoreServices->getRecordingManager()) {
         connect(m_pCoreServices->getRecordingManager().get(),
