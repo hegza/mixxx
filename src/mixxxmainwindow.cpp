@@ -1123,7 +1123,7 @@ void MixxxMainWindow::slotDeveloperToolsClosed() {
 
 void MixxxMainWindow::slotShowPadMap() {
     if (m_pPadMapDlg == nullptr) {
-        m_pPadMapDlg = new DlgPadMap(this);
+        m_pPadMapDlg = new DlgPadMap(this, m_pCoreServices->getSettings());
     }
     m_pPadMapDlg->show();
     m_pPadMapDlg->raise();
