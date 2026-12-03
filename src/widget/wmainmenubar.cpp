@@ -336,6 +336,11 @@ void WMainMenuBar::initialize() {
     auto* pPadMap = new QAction(padMapTitle, this);
     pPadMap->setStatusTip(padMapText);
     pPadMap->setWhatsThis(buildWhatsThis(padMapTitle, padMapText));
+    pPadMap->setShortcut(
+            safeKeySequence(m_pKbdConfig->getValue(
+                    ConfigKey("[KeyboardShortcuts]", "ViewMenu_ShowPadMap"),
+                    QStringLiteral("Ctrl+5"))));
+    pPadMap->setShortcutContext(Qt::ApplicationShortcut);
     connect(pPadMap, &QAction::triggered, this, &WMainMenuBar::showPadMap);
     pViewMenu->addAction(pPadMap);
 
