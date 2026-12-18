@@ -5,6 +5,7 @@
 #include "engine/enginexfader.h"
 #include "mixer/playermanager.h"
 #include "moc_playerinfo.cpp"
+#include "track/keyutils.h"
 #include "track/track.h"
 #include "util/compatibility/qmutex.h"
 
@@ -16,6 +17,7 @@ PlayerInfo* s_pPlayerInfo = nullptr;
 
 const QString kAppGroup = QStringLiteral("[App]");
 const QString kMasterGroup = QStringLiteral("[Master]");
+const QString kLibraryGroup = QStringLiteral("[Library]");
 
 } // namespace
 
@@ -24,7 +26,11 @@ PlayerInfo::PlayerInfo()
           m_numDecks(kAppGroup, QStringLiteral("num_decks")),
           m_numSamplers(kAppGroup, QStringLiteral("num_samplers")),
           m_numPreviewDecks(kAppGroup, QStringLiteral("num_preview_decks")),
+          m_pMasterKey(std::make_unique<ControlObject>(
+                  ConfigKey(kLibraryGroup, QStringLiteral("master_key")))),
           m_currentlyPlayingDeck(-1) {
+    m_pMasterKey->setReadOnly();
+    m_pMasterKey->forceSet(mixxx::track::io::key::INVALID);
     startTimer(kPlayingDeckUpdateIntervalMillis);
 }
 
@@ -68,6 +74,7 @@ void PlayerInfo::setTrackInfo(const QString& group, const TrackPointer& pTrack) 
         m_loadedTrackMap.insert(group, pTrack);
     }
     emit trackChanged(group, pTrack, pOld);
+    updateMasterKey();
 
     if (pTrack) {
         updateCurrentPlayingDeck();
@@ -130,6 +137,7 @@ bool PlayerInfo::isFileLoaded(const QString& track_location) const {
 void PlayerInfo::timerEvent(QTimerEvent* pTimerEvent) {
     Q_UNUSED(pTimerEvent);
     updateCurrentPlayingDeck();
+    updateMasterKey();
 }
 
 void PlayerInfo::updateCurrentPlayingDeck() {
@@ -203,6 +211,35 @@ TrackPointer PlayerInfo::getCurrentPlayingTrack() {
         return getTrackInfo(PlayerManager::groupForDeck(deck));
     }
     return TrackPointer();
+}
+
+void PlayerInfo::updateMasterKey() {
+    auto locker = lockMutex(&m_mutex);
+
+    double maxVolume = 0.0;
+    int masterDeck = -1;
+    for (int i = 0; i < numDecks(); ++i) {
+        DeckControls* pDc = getDeckControls(i);
+        const double fvol = pDc->m_volume.get();
+        if (fvol > maxVolume) {
+            maxVolume = fvol;
+            masterDeck = i;
+        }
+    }
+    locker.unlock();
+
+    mixxx::track::io::key::ChromaticKey masterKey = mixxx::track::io::key::INVALID;
+    if (masterDeck >= 0 && maxVolume > 0.0) {
+        const TrackPointer pTrack = getTrackInfo(PlayerManager::groupForDeck(masterDeck));
+        if (pTrack) {
+            masterKey = pTrack->getKey();
+        }
+    }
+    m_pMasterKey->forceSet(KeyUtils::keyToNumericValue(masterKey));
+}
+
+double PlayerInfo::getMasterKey() const {
+    return m_pMasterKey->get();
 }
 
 PlayerInfo::DeckControls* PlayerInfo::getDeckControls(int i) {
