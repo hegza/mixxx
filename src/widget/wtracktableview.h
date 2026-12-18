@@ -122,12 +122,24 @@ class WTrackTableView : public WLibraryTableView {
                             NOTIFY dropIndicatorColorChanged
                                     DESIGNABLE true);
 
+    // Color used to highlight the key cell of tracks that are harmonically
+    // compatible with the master deck's track. Default: green.
+    static constexpr QColor kDefaultCompatibleKeyColor = QColor(0x00, 0xc8, 0x53);
+    Q_PROPERTY(QColor compatibleKeyColor
+                    MEMBER m_compatibleKeyColor
+                            NOTIFY compatibleKeyColorChanged
+                                    DESIGNABLE true);
+    QColor getCompatibleKeyColor() const {
+        return m_compatibleKeyColor;
+    }
+
   signals:
     void trackMenuVisible(bool visible);
     void focusBorderColorChanged(QColor col);
     void trackPlayedColorChanged(QColor col);
     void trackMissingColorChanged(QColor col);
     void dropIndicatorColorChanged(QColor col);
+    void compatibleKeyColorChanged(QColor col);
 
   public slots:
     void loadTrackModel(QAbstractItemModel* model, bool restoreState = false);
@@ -205,6 +217,7 @@ class WTrackTableView : public WLibraryTableView {
     QColor m_trackPlayedColor;
     QColor m_trackMissingColor;
     QColor m_dropIndicatorColor;
+    QColor m_compatibleKeyColor;
     bool m_sorting;
 
     // Control the delay to load a cover art.

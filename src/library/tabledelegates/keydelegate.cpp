@@ -5,12 +5,36 @@
 #include <QTableView>
 
 #include "moc_keydelegate.cpp"
+#include "library/trackmodel.h"
+#include "widget/wtracktableview.h"
+
+KeyDelegate::KeyDelegate(QTableView* pTableView)
+        : TableItemDelegate(pTableView),
+          m_compatibleKeyColor(WTrackTableView::kDefaultCompatibleKeyColor) {
+    auto* pTrackTableView = qobject_cast<WTrackTableView*>(m_pTableView);
+    if (pTrackTableView) {
+        m_compatibleKeyColor = pTrackTableView->getCompatibleKeyColor();
+        connect(pTrackTableView,
+                &WTrackTableView::compatibleKeyColorChanged,
+                this,
+                [this](QColor col) {
+                    m_compatibleKeyColor = col;
+                });
+    }
+}
 
 void KeyDelegate::paintItem(
         QPainter* painter,
         const QStyleOptionViewItem& option,
         const QModelIndex& index) const {
     paintItemBackground(painter, option, index);
+
+    const bool compatible = index.data(TrackModel::kKeyCompatibleRole).toBool();
+    if (compatible) {
+        // Highlight the whole key cell with a subtle border so compatible
+        // tracks stand out while browsing (Rekordbox-style key match).
+        drawBorder(painter, m_compatibleKeyColor, option.rect);
+    }
 
     const QString keyText = index.data().value<QString>();
     const QColor keyColor = index.data(Qt::DecorationRole).value<QColor>();

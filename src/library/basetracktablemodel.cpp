@@ -124,7 +124,12 @@ BaseTrackTableModel::BaseTrackTableModel(
           m_previewDeckGroup(PlayerManager::groupForPreviewDeck(0)),
           m_backgroundColorOpacity(WLibrary::kDefaultTrackTableBackgroundColorOpacity),
           m_trackPlayedColor(QColor(WTrackTableView::kDefaultTrackPlayedColor)),
-          m_trackMissingColor(QColor(WTrackTableView::kDefaultTrackMissingColor)) {
+          m_trackMissingColor(QColor(WTrackTableView::kDefaultTrackMissingColor)),
+          m_masterKey(make_parented<ControlProxy>(
+                  QStringLiteral("[Library]"), QStringLiteral("master_key"), this)) {
+    m_masterKey->connectValueChanged(
+            this, &BaseTrackTableModel::slotMasterKeyChanged);
+    slotMasterKeyChanged(m_masterKey->get());
     connect(&pTrackCollectionManager->internalCollection()->getTrackDAO(),
             &TrackDAO::tracksRemoved,
             this,
@@ -404,6 +409,24 @@ QVariant BaseTrackTableModel::data(
         int role) const {
     if (!index.isValid()) {
         return QVariant();
+    }
+
+    if (role == TrackModel::kKeyCompatibleRole) {
+        // Only valid for the key column.
+        if (mapColumn(index.column()) != ColumnCache::COLUMN_LIBRARYTABLE_KEY) {
+            return QVariant();
+        }
+        const auto keyCode = rawSiblingValue(
+                index, ColumnCache::COLUMN_LIBRARYTABLE_KEY_ID);
+        if (keyCode.isNull()) {
+            return false;
+        }
+        bool ok = false;
+        const auto trackKey = KeyUtils::keyFromNumericValue(keyCode.toInt(&ok));
+        if (!ok || trackKey == mixxx::track::io::key::INVALID) {
+            return false;
+        }
+        return m_masterCompatibleKeys.contains(trackKey);
     }
 
     if (role == Qt::BackgroundRole) {
@@ -1029,6 +1052,33 @@ QMimeData* BaseTrackTableModel::mimeData(
         mimeData->setUrls(urls);
         return mimeData;
     }
+}
+
+void BaseTrackTableModel::slotMasterKeyChanged(double key) {
+    const auto masterKey = KeyUtils::keyFromNumericValue(key);
+    const QList<mixxx::track::io::key::ChromaticKey> compatibleKeys =
+            masterKey == mixxx::track::io::key::INVALID
+            ? QList<mixxx::track::io::key::ChromaticKey>()
+            : KeyUtils::getCompatibleKeys(masterKey);
+    if (compatibleKeys == m_masterCompatibleKeys) {
+        return;
+    }
+    m_masterCompatibleKeys = compatibleKeys;
+
+    // Refresh the key column so the delegate repaints the compatibility
+    // highlight.
+    const int column = fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_KEY);
+    if (column < 0) {
+        return;
+    }
+    const int numRows = rowCount();
+    if (numRows <= 0) {
+        return;
+    }
+    emit dataChanged(
+            index(0, column),
+            index(numRows - 1, column),
+            {TrackModel::kKeyCompatibleRole});
 }
 
 void BaseTrackTableModel::slotTrackChanged(

@@ -11,12 +11,13 @@ class QStyleOptionViewItem;
 class KeyDelegate : public TableItemDelegate {
     Q_OBJECT
   public:
-    explicit KeyDelegate(QTableView* pTableView)
-            : TableItemDelegate(pTableView) {
-    }
+    explicit KeyDelegate(QTableView* pTableView);
 
     void paintItem(
             QPainter* painter,
             const QStyleOptionViewItem& option,
             const QModelIndex& index) const override;
+
+  private:
+    QColor m_compatibleKeyColor;
 };

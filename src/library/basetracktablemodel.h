@@ -5,10 +5,13 @@
 #include <QPointer>
 #include <optional>
 
+#include "control/controlproxy.h"
 #include "library/columncache.h"
 #include "library/trackmodel.h"
+#include "track/keys.h"
 #include "track/track_decl.h"
 #include "util/color/colorpalette.h"
+#include "util/parented_ptr.h"
 
 class TrackCollectionManager;
 
@@ -257,6 +260,8 @@ class BaseTrackTableModel : public QAbstractTableModel, public TrackModel {
 
     void slotRefreshAllRows();
 
+    void slotMasterKeyChanged(double key);
+
     void slotTracksRemoved(const QSet<TrackId>& trackIds);
 
     void slotCoverFound(
@@ -289,6 +294,12 @@ class BaseTrackTableModel : public QAbstractTableModel, public TrackModel {
     double m_backgroundColorOpacity;
     QColor m_trackPlayedColor;
     QColor m_trackMissingColor;
+
+    // Key of the track in the master deck, used for key-compatible
+    // highlighting in the library. Read from [Library],master_key.
+    parented_ptr<ControlProxy> m_masterKey;
+    // Keys harmonically compatible with the master key.
+    QList<mixxx::track::io::key::ChromaticKey> m_masterCompatibleKeys;
 
     ColumnCache m_columnCache;
 

@@ -18,6 +18,9 @@ class TrackModel {
     static constexpr int kHeaderNameRole = Qt::UserRole + 1;
     // This role is used for data export like in CSV files
     static constexpr int kDataExportRole = Qt::UserRole + 2;
+    // True if the track's key is harmonically compatible with the key of the
+    // track in the master deck. Only valid for the key column.
+    static constexpr int kKeyCompatibleRole = Qt::UserRole + 3;
 
     TrackModel(const QSqlDatabase& db,
             const char* settingsNamespace)
