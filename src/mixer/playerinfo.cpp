@@ -216,13 +216,36 @@ TrackPointer PlayerInfo::getCurrentPlayingTrack() {
 void PlayerInfo::updateMasterKey() {
     auto locker = lockMutex(&m_mutex);
 
+    // Crossfader gains for the left/right buses. At the center position the
+    // crossfader is "inactive" and both gains are symmetric, so the effective
+    // volume reduces to the channel fader; off-center it attenuates the
+    // opposite side, letting the crossfader steer the master deck.
+    CSAMPLE_GAIN xfl, xfr;
+    EngineXfader::getXfadeGains(m_xfader.get(),
+            1.0,
+            0.0,
+            MIXXX_XFADER_ADDITIVE,
+            false,
+            &xfl,
+            &xfr);
+
     double maxVolume = 0.0;
     int masterDeck = -1;
     for (int i = 0; i < numDecks(); ++i) {
         DeckControls* pDc = getDeckControls(i);
         const double fvol = pDc->m_volume.get();
-        if (fvol > maxVolume) {
-            maxVolume = fvol;
+        const auto orient = static_cast<int>(pDc->m_orientation.get());
+        double xfvol;
+        if (orient == EngineChannel::LEFT) {
+            xfvol = xfl;
+        } else if (orient == EngineChannel::RIGHT) {
+            xfvol = xfr;
+        } else {
+            xfvol = 1.0;
+        }
+        const double dvol = fvol * xfvol;
+        if (dvol > maxVolume) {
+            maxVolume = dvol;
             masterDeck = i;
         }
     }
