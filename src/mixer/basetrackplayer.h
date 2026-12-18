@@ -155,6 +155,8 @@ class BaseTrackPlayerImpl : public BaseTrackPlayer {
   private:
     void setReplayGain(double value);
 
+    void updateHalfBpm(double fileBpm);
+
     void loadTrack(TrackPointer pTrack);
     TrackPointer unloadTrack();
 
@@ -208,6 +210,7 @@ class BaseTrackPlayerImpl : public BaseTrackPlayer {
     // This may lock the engine
     std::unique_ptr<ControlObject> m_pFileBPM;
     std::unique_ptr<ControlObject> m_pVisualBpm;
+    std::unique_ptr<ControlObject> m_pHalfBpm;
     parented_ptr<ControlProxy> m_pKey;
     std::unique_ptr<ControlObject> m_pVisualKey;
 

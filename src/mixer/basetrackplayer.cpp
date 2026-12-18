@@ -266,6 +266,8 @@ BaseTrackPlayerImpl::BaseTrackPlayerImpl(
     // BPM and key of the current song
     m_pFileBPM = std::make_unique<ControlObject>(ConfigKey(getGroup(), "file_bpm"));
     m_pVisualBpm = std::make_unique<ControlObject>(ConfigKey(getGroup(), "visual_bpm"));
+    m_pHalfBpm = std::make_unique<ControlObject>(ConfigKey(getGroup(), "half_bpm"));
+    m_pHalfBpm->setReadOnly();
     m_pKey = make_parented<ControlProxy>(getGroup(), "file_key", this);
     m_pVisualKey = std::make_unique<ControlObject>(ConfigKey(getGroup(), "visual_key"));
 
@@ -448,6 +450,7 @@ void BaseTrackPlayerImpl::connectLoadedTrack() {
                 TrackPointer pTrack = m_pLoadedTrack;
                 if (pTrack) {
                     m_pFileBPM->set(pTrack->getBpm());
+                    updateHalfBpm(pTrack->getBpm());
                 }
             });
 
@@ -582,6 +585,7 @@ void BaseTrackPlayerImpl::slotTrackLoaded(TrackPointer pNewTrack,
         emit loadingTrack(pNewTrack, pOldTrack);
         m_pDuration->set(0);
         m_pFileBPM->set(0);
+        m_pHalfBpm->forceSet(0);
         m_pKey->set(0);
         slotSetTrackColor(std::nullopt);
         m_pLoopInPoint->set(kNoTrigger);
@@ -601,6 +605,7 @@ void BaseTrackPlayerImpl::slotTrackLoaded(TrackPointer pNewTrack,
         // Update the BPM and duration values that are stored in ControlObjects
         m_pDuration->set(m_pLoadedTrack->getDuration());
         m_pFileBPM->set(m_pLoadedTrack->getBpm());
+        updateHalfBpm(m_pLoadedTrack->getBpm());
         m_pKey->set(m_pLoadedTrack->getKey());
         slotSetTrackColor(m_pLoadedTrack->getColor());
 
@@ -1008,4 +1013,10 @@ void BaseTrackPlayerImpl::slotUpdateReplayGainFromPregain(double pressed) {
 void BaseTrackPlayerImpl::setReplayGain(double value) {
     m_pReplayGain->set(value);
     m_replaygainPending = false;
+}
+
+void BaseTrackPlayerImpl::updateHalfBpm(double fileBpm) {
+    // Half-tempo display for genre-switch beatmatching. Only meaningful for
+    // fast tracks, so hide it (0) otherwise.
+    m_pHalfBpm->forceSet(fileBpm > 160.0 ? fileBpm / 2.0 : 0.0);
 }

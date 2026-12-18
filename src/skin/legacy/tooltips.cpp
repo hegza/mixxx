@@ -411,6 +411,11 @@ void Tooltips::addStandardTooltips() {
             << tr("Tempo")
             << tempoDisplay;
 
+    add("half_bpm")
+            << tr("Half-tempo")
+            << tr("Half the file BPM of the loaded track, for half-BPM beatmatching "
+               "across genres. Shown only for tracks above 160 BPM.");
+
     add("visual_key")
             //: The musical key of a track
             << tr("Key")
