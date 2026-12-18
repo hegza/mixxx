@@ -1209,6 +1209,15 @@ WTrackProperty:hover {
   padding-right: 1px;
 }
 
+/* Half-tempo reference for cross-genre beatmatching: muted and small so it
+   reads as auxiliary, not the real tempo. */
+#DeckTextRow #TitleGutter #HalfBpmLabel {
+  color: #7a7468;
+  font-size: 13px;
+  font-weight: normal;
+  padding-right: 2px;
+}
+
 #BpmKeyInfoShowHide[highlight="0"] {
   image: url(skin:/../Deere/icon/ic_chevron_left_24x48px.svg) center center;
 }

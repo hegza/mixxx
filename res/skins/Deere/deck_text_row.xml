@@ -254,6 +254,22 @@
                             </Connection>
                           </Label>
 
+                          <Number>
+                            <TooltipId>half_bpm</TooltipId>
+                            <ObjectName>HalfBpmLabel</ObjectName>
+                            <Text>(%1)</Text>
+                            <NumberOfDigits>1</NumberOfDigits>
+                            <Group><Variable name="group"/></Group>
+                            <Alignment>right</Alignment>
+                            <Connection>
+                              <ConfigKey><Variable name="group"/>,half_bpm</ConfigKey>
+                            </Connection>
+                            <Connection>
+                              <ConfigKey><Variable name="group"/>,half_bpm</ConfigKey>
+                              <BindProperty>visible</BindProperty>
+                            </Connection>
+                          </Number>
+
                           <NumberBpm>
                             <ObjectName>BpmKeyEditTriggerLabel</ObjectName>
                             <MinimumSize>40,20</MinimumSize>
