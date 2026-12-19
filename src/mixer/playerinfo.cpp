@@ -232,6 +232,10 @@ void PlayerInfo::updateMasterKey() {
     double maxVolume = 0.0;
     int masterDeck = -1;
     for (int i = 0; i < numDecks(); ++i) {
+        // An empty deck must never win master, even if its fader is up.
+        if (!m_loadedTrackMap.value(PlayerManager::groupForDeck(i))) {
+            continue;
+        }
         DeckControls* pDc = getDeckControls(i);
         const double fvol = pDc->m_volume.get();
         const auto orient = static_cast<int>(pDc->m_orientation.get());
