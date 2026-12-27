@@ -894,6 +894,12 @@ void ControllerScriptInterfaceLegacy::scratchDisable(int deck, bool ramp) {
 bool ControllerScriptInterfaceLegacy::isScratching(int deck) {
     // PlayerManager::groupForDeck is 0-indexed.
     QString group = PlayerManager::groupForDeck(deck - 1);
+    // While a loop point is being edited, treat the jog wheel as not
+    // scratching so the controller routes it to the "jog" control and the
+    // loop point keeps being adjusted instead of entering scratch mode.
+    if (getValue(group, "loop_edit") > 0) {
+        return false;
+    }
     return getValue(group, "scratch2_enable") > 0;
 }
 

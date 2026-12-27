@@ -18,6 +18,11 @@
 namespace {
 constexpr mixxx::audio::FrameDiff_t kMinimumAudibleLoopSizeFrames = 150;
 
+// How many audio frames the loop point is moved per accumulated jog wheel
+// unit. The jog value is controller dependent; typical jog wheels emit values
+// around +/-1 to +/-3 per detent (see e.g. the Hercules and Xone mappings).
+constexpr double kLoopEditJogSensitivity = 100.0;
+
 // returns true if a is valid and is fairly close to target (within +/- 1 frame).
 bool positionNear(mixxx::audio::FramePos a, mixxx::audio::FramePos target) {
     return a.isValid() && a > target - 1 && a < target + 1;
@@ -61,7 +66,15 @@ LoopingControl::LoopingControl(const QString& group,
     m_currentPosition.setValue(mixxx::audio::kStartFramePos);
     m_pActiveBeatLoop = nullptr;
     m_pRateControl = nullptr;
-    //Create loop-in, loop-out, loop-exit, and reloop/exit ControlObjects
+    m_pJog = nullptr;
+    m_pCOLoopEdit = nullptr;
+    m_pCOLoopAdjustJog = nullptr;
+    m_pCOLoopInAdjustActive = nullptr;
+    m_pCOLoopOutAdjustActive = nullptr;
+    // Create loop-in, loop-out, loop-exit, and reloop/exit ControlObjects
+    //  The loop in/out buttons are push buttons: each press is reported as a
+    //  value change to 1 (see slotLoopIn/slotLoopOut), and the armed state is
+    //  reflected by the loop_in_adjust_active/loop_out_adjust_active controls.
     m_pLoopInButton = new ControlPushButton(ConfigKey(group, "loop_in"));
     connect(m_pLoopInButton, &ControlObject::valueChanged,
             this, &LoopingControl::slotLoopIn,
@@ -107,6 +120,29 @@ LoopingControl::LoopingControl(const QString& group,
     m_pCOLoopEnabled->connectValueChangeRequest(this,
             &LoopingControl::slotLoopEnabledValueChangeRequest,
             Qt::DirectConnection);
+
+    // Indicates that a loop point is currently being edited with the jog wheel.
+    // Read by RateControl to redirect the jog wheel to loop point editing
+    // instead of rate nudging, and by the waveform to show the loop edit view.
+    m_pCOLoopEdit = new ControlObject(ConfigKey(group, "loop_edit"));
+    m_pCOLoopEdit->set(0.0);
+
+    // Per-point "armed" indicators used by the skin to light up the loop in/out
+    // buttons while their point is being edited.
+    m_pCOLoopInAdjustActive =
+            new ControlObject(ConfigKey(group, "loop_in_adjust_active"));
+    m_pCOLoopInAdjustActive->set(0.0);
+    m_pCOLoopOutAdjustActive =
+            new ControlObject(ConfigKey(group, "loop_out_adjust_active"));
+    m_pCOLoopOutAdjustActive->set(0.0);
+
+    // Opt-in flag that switches the loop in/out buttons from the legacy
+    // "point follows the play position" behavior to CDJ-style jog wheel
+    // editing. Persistent so the setting survives restarts; defaults to 0 to
+    // preserve the existing behavior.
+    m_pCOLoopAdjustJog = new ControlPushButton(
+            ConfigKey(group, "loop_adjust_jog"), true);
+    m_pCOLoopAdjustJog->setButtonMode(mixxx::control::ButtonMode::Toggle);
 
     m_pCOLoopStartPosition =
             new ControlObject(ConfigKey(group, "loop_start_position"));
@@ -262,6 +298,10 @@ LoopingControl::~LoopingControl() {
     delete m_pReloopToggleButton;
     delete m_pReloopAndStopButton;
     delete m_pCOLoopEnabled;
+    delete m_pCOLoopEdit;
+    delete m_pCOLoopAdjustJog;
+    delete m_pCOLoopInAdjustActive;
+    delete m_pCOLoopOutAdjustActive;
     delete m_pCOLoopStartPosition;
     delete m_pCOLoopEndPosition;
     delete m_pCOLoopScale;
@@ -378,8 +418,11 @@ void LoopingControl::process(const double rate,
     } else {
         // no transport, so we have to do scheduled seeks here
         LoopInfo loopInfo = m_loopInfo.getValue();
+        // In the legacy loop edit mode the loop point follows the play
+        // position, so the seek handling below would interfere with that.
         if (m_bLoopingEnabled &&
-                !m_bAdjustingLoopIn && !m_bAdjustingLoopOut &&
+                (!(m_bAdjustingLoopIn || m_bAdjustingLoopOut) ||
+                        isLoopAdjustJogEnabled()) &&
                 loopInfo.startPosition.isValid() &&
                 loopInfo.endPosition.isValid()) {
             if (loopInfo.startPosition != m_oldLoopInfo.startPosition ||
@@ -405,10 +448,16 @@ void LoopingControl::process(const double rate,
         }
     }
 
-    if (m_bAdjustingLoopIn) {
-        setLoopInToCurrentPosition();
-    } else if (m_bAdjustingLoopOut) {
-        setLoopOutToCurrentPosition();
+    if (isLoopAdjustJogEnabled()) {
+        if (m_bAdjustingLoopIn || m_bAdjustingLoopOut) {
+            adjustLoopPointByJog();
+        }
+    } else {
+        if (m_bAdjustingLoopIn) {
+            setLoopInToCurrentPosition(false);
+        } else if (m_bAdjustingLoopOut) {
+            setLoopOutToCurrentPosition();
+        }
     }
 }
 
@@ -419,39 +468,70 @@ mixxx::audio::FramePos LoopingControl::nextTrigger(bool reverse,
 
     LoopInfo loopInfo = m_loopInfo.getValue();
 
-    // m_bAdjustingLoopIn is true while the LoopIn button is pressed while a loop is active (slotLoopIn)
-    if (m_bAdjustingLoopInOld != m_bAdjustingLoopIn) {
-        m_bAdjustingLoopInOld = m_bAdjustingLoopIn;
+    if (!isLoopAdjustJogEnabled()) {
+        // Legacy "point follows the play position" loop edit: when the button
+        // is released while playing in the opposite direction we jump to the
+        // other end of the loop to not fall out and disable the active loop.
+        // This is not needed in jog edit mode, where the seek mode below keeps
+        // the playhead inside the loop.
+        if (m_bAdjustingLoopInOld != m_bAdjustingLoopIn) {
+            m_bAdjustingLoopInOld = m_bAdjustingLoopIn;
 
-        // When the LoopIn button is released in reverse mode we jump to the end of the loop to not fall out and disable the active loop
-        // This must not happen in quantized mode. The newly set start is always ahead (in time, but behind spacially) of the current position so we don't jump.
-        // Jumping to the end is then handled when the loop's start is reached later in this function.
-        if (reverse && !m_bAdjustingLoopIn && !(quantizeEnabledAndHasTrueTrackBeats())) {
-            m_oldLoopInfo = loopInfo;
-            *pTargetPosition = loopInfo.endPosition;
-            return currentPosition;
+            // When the LoopIn button is released in reverse mode we jump to the
+            // end of the loop to not fall out and disable the active loop This
+            // must not happen in quantized mode. The newly set start is always
+            // ahead (in time, but behind spacially) of the current position so
+            // we don't jump. Jumping to the end is then handled when the loop's
+            // start is reached later in this function.
+            if (reverse && !m_bAdjustingLoopIn && !(quantizeEnabledAndHasTrueTrackBeats())) {
+                m_oldLoopInfo = loopInfo;
+                *pTargetPosition = loopInfo.endPosition;
+                return currentPosition;
+            }
         }
-    }
 
-    // m_bAdjustingLoopOut is true while the LoopOut button is pressed while a loop is active (slotLoopOut)
-    if (m_bAdjustingLoopOutOld != m_bAdjustingLoopOut) {
-        m_bAdjustingLoopOutOld = m_bAdjustingLoopOut;
+        if (m_bAdjustingLoopOutOld != m_bAdjustingLoopOut) {
+            m_bAdjustingLoopOutOld = m_bAdjustingLoopOut;
 
-        // When the LoopOut button is released in forward mode we jump to the start of the loop to not fall out and disable the active loop
-        // This must not happen in quantized mode. The newly set end is always ahead of the current position so we don't jump.
-        // Jumping to the start is then handled when the loop's end is reached later in this function.
-        if (!reverse && !m_bAdjustingLoopOut &&
-                !(quantizeEnabledAndHasTrueTrackBeats())) {
-            m_oldLoopInfo = loopInfo;
-            *pTargetPosition = loopInfo.startPosition;
-            return currentPosition;
+            // When the LoopOut button is released in forward mode we jump to
+            // the start of the loop to not fall out and disable the active loop
+            // This must not happen in quantized mode. The newly set end is
+            // always ahead of the current position so we don't jump. Jumping to
+            // the start is then handled when the loop's end is reached later in
+            // this function.
+            if (!reverse && !m_bAdjustingLoopOut &&
+                    !(quantizeEnabledAndHasTrueTrackBeats())) {
+                m_oldLoopInfo = loopInfo;
+                *pTargetPosition = loopInfo.startPosition;
+                return currentPosition;
+            }
         }
     }
 
     if (m_bLoopingEnabled &&
             loopInfo.startPosition.isValid() &&
             loopInfo.endPosition.isValid()) {
-        if (!m_bAdjustingLoopIn && !m_bAdjustingLoopOut) {
+        if (!isLoopAdjustJogEnabled() && (m_bAdjustingLoopIn || m_bAdjustingLoopOut)) {
+            // LOOP in or out button is pressed for adjusting.
+            // Jump back to loop start, when reaching the track end this
+            // prevents that the track stops outside the adjusted loop.
+            if (!reverse) {
+                if (m_bAdjustingLoopIn) {
+                    // Just in case the user does not release loop-in in time.
+                    *pTargetPosition = m_oldLoopInfo.startPosition;
+                    return loopInfo.endPosition;
+                }
+                const FrameInfo info = frameInfo();
+                *pTargetPosition = loopInfo.startPosition;
+                return info.trackEndPosition;
+            } else {
+                if (m_bAdjustingLoopOut) {
+                    // Just in case the user does not release loop-out in time.
+                    *pTargetPosition = m_oldLoopInfo.endPosition;
+                    return loopInfo.startPosition;
+                }
+            }
+        } else {
             if (loopInfo.startPosition != m_oldLoopInfo.startPosition ||
                     loopInfo.endPosition != m_oldLoopInfo.endPosition) {
                 // bool seek is only valid after the loop has changed
@@ -506,26 +586,6 @@ mixxx::audio::FramePos LoopingControl::nextTrigger(bool reverse,
             } else {
                 *pTargetPosition = loopInfo.startPosition;
                 return loopInfo.endPosition;
-            }
-        } else {
-            // LOOP in or out button is pressed for adjusting.
-            // Jump back to loop start, when reaching the track end this
-            // prevents that the track stops outside the adjusted loop.
-            if (!reverse) {
-                if (m_bAdjustingLoopIn) {
-                    // Just in case the user does not release loop-in in time.
-                    *pTargetPosition = m_oldLoopInfo.startPosition;
-                    return loopInfo.endPosition;
-                }
-                const FrameInfo info = frameInfo();
-                *pTargetPosition = loopInfo.startPosition;
-                return info.trackEndPosition;
-            } else {
-                if (m_bAdjustingLoopOut) {
-                    // Just in case the user does not release loop-out in time.
-                    *pTargetPosition = m_oldLoopInfo.endPosition;
-                    return loopInfo.startPosition;
-                }
             }
         }
     }
@@ -719,7 +779,7 @@ void LoopingControl::setLoop(mixxx::audio::FramePos startPosition,
     }
 }
 
-void LoopingControl::setLoopInToCurrentPosition() {
+void LoopingControl::setLoopInToCurrentPosition(bool clearLoopOut) {
     // set loop-in position
     const mixxx::BeatsPointer pBeats = m_pBeats;
     LoopInfo loopInfo = m_loopInfo.getValue();
@@ -746,9 +806,12 @@ void LoopingControl::setLoopInToCurrentPosition() {
         }
     }
 
-    // Reset the loop out position if it is before the loop in so that loops
-    // cannot be inverted.
-    if (loopInfo.endPosition.isValid() && loopInfo.endPosition <= position) {
+    // Reset the loop out position if the caller asked to start a new loop
+    // (so that pressing loop in never reuses the loop out of a previously
+    // saved loop) or if it is before the loop in, so that loops cannot be
+    // inverted.
+    if (loopInfo.endPosition.isValid() &&
+            (clearLoopOut || loopInfo.endPosition <= position)) {
         loopInfo.endPosition = mixxx::audio::kInvalidFramePos;
         m_pCOLoopEndPosition->set(loopInfo.endPosition.toEngineSamplePosMaybeInvalid());
         if (m_bLoopingEnabled) {
@@ -824,29 +887,53 @@ void LoopingControl::slotLoopIn(double pressed) {
         return;
     }
 
-    // If loop is enabled, suspend looping and set the loop in point
-    // when this button is released.
-    if (m_bLoopingEnabled) {
-        if (pressed > 0.0) {
-            m_bAdjustingLoopIn = true;
-            // Adjusting both the in and out point at the same time makes no sense
-            m_bAdjustingLoopOut = false;
-        } else {
-            setLoopInToCurrentPosition();
-            m_bAdjustingLoopIn = false;
-            LoopInfo loopInfo = m_loopInfo.getValue();
-            if (loopInfo.startPosition < loopInfo.endPosition) {
-                emit loopUpdated(loopInfo.startPosition, loopInfo.endPosition);
-            } else {
-                emit loopReset();
+    if (isLoopAdjustJogEnabled()) {
+        // CDJ-style jog edit is only available while the playhead is inside
+        // the active loop.
+        if (isInsideActiveLoop()) {
+            // Each press toggles the loop-in point adjustment on or off.
+            if (pressed > 0.0) {
+                if (m_bAdjustingLoopIn) {
+                    m_bAdjustingLoopIn = false;
+                    commitLoopEdit();
+                } else {
+                    m_bAdjustingLoopIn = true;
+                    // Adjusting both the in and out point at the same time makes no sense
+                    m_bAdjustingLoopOut = false;
+                }
             }
+            updateLoopEditControl();
+        } else {
+            // Before entering the loop: pressing loop in moves the loop start
+            // to the current position and clears the loop out point.
+            emit loopReset();
+            if (pressed > 0.0) {
+                setLoopInToCurrentPosition(true);
+            }
+            m_bAdjustingLoopIn = false;
+            updateLoopEditControl();
         }
     } else {
-        emit loopReset();
-        if (pressed > 0.0) {
-            setLoopInToCurrentPosition();
+        if (m_bLoopingEnabled) {
+            // Legacy: hold the button to move the point, release to commit.
+            if (pressed > 0.0) {
+                m_bAdjustingLoopIn = true;
+                // Adjusting both the in and out point at the same time makes no sense
+                m_bAdjustingLoopOut = false;
+            } else {
+                m_bAdjustingLoopIn = false;
+                setLoopInToCurrentPosition(false);
+                commitLoopEdit();
+            }
+            updateLoopEditControl();
+        } else {
+            emit loopReset();
+            if (pressed > 0.0) {
+                setLoopInToCurrentPosition(true);
+            }
+            m_bAdjustingLoopIn = false;
+            updateLoopEditControl();
         }
-        m_bAdjustingLoopIn = false;
     }
 }
 
@@ -946,8 +1033,158 @@ void LoopingControl::setLoopOutToCurrentPosition() {
     m_loopInfo.setValue(loopInfo);
 }
 
+void LoopingControl::adjustLoopPointByJog() {
+    if (!m_pJog) {
+        return;
+    }
+
+    const double jogValue = m_pJog->get();
+    if (jogValue == 0.0) {
+        return;
+    }
+    // The jog wheel value is consumed as soon as it is read, like in
+    // RateControl::getJogFactor(). While a loop point is being edited,
+    // RateControl leaves the jog value untouched for us (see
+    // RateControl::getJogFactor()).
+    m_pJog->set(0.0);
+
+    adjustLoopPointByFrames(jogValue * kLoopEditJogSensitivity);
+}
+
+void LoopingControl::moveLoopPointByBeats(double beats) {
+    const mixxx::BeatsPointer pBeats = m_pBeats;
+    if (!pBeats || beats == 0.0) {
+        return;
+    }
+
+    LoopInfo loopInfo = m_loopInfo.getValue();
+    if (!loopInfo.startPosition.isValid() || !loopInfo.endPosition.isValid()) {
+        return;
+    }
+
+    const mixxx::audio::FramePos anchorPosition = m_bAdjustingLoopIn
+            ? loopInfo.startPosition
+            : m_bAdjustingLoopOut ? loopInfo.endPosition
+                                  : mixxx::audio::kInvalidFramePos;
+    if (!anchorPosition.isValid()) {
+        return;
+    }
+
+    const mixxx::audio::FramePos targetPosition =
+            pBeats->findNBeatsFromPosition(anchorPosition, beats);
+    if (!targetPosition.isValid()) {
+        return;
+    }
+
+    adjustLoopPointByFrames(targetPosition - anchorPosition);
+}
+
+void LoopingControl::adjustLoopPointByFrames(
+        mixxx::audio::FrameDiff_t deltaFrames) {
+    if (deltaFrames == 0.0) {
+        return;
+    }
+
+    LoopInfo loopInfo = m_loopInfo.getValue();
+    if (!loopInfo.startPosition.isValid() || !loopInfo.endPosition.isValid()) {
+        return;
+    }
+
+    const FrameInfo info = frameInfo();
+
+    if (m_bAdjustingLoopIn) {
+        mixxx::audio::FramePos newStartPosition =
+                loopInfo.startPosition + deltaFrames;
+        // Keep the loop valid, audible and inside the track: clamp the start
+        // point so it stays at least kMinimumAudibleLoopSizeFrames before the
+        // end point and never before the start of the track.
+        const mixxx::audio::FramePos maxStartPosition =
+                loopInfo.endPosition - kMinimumAudibleLoopSizeFrames;
+        if (newStartPosition < mixxx::audio::kStartFramePos) {
+            newStartPosition = mixxx::audio::kStartFramePos;
+        }
+        if (newStartPosition > maxStartPosition) {
+            newStartPosition = maxStartPosition;
+        }
+        if (newStartPosition == loopInfo.startPosition) {
+            return;
+        }
+        loopInfo.startPosition = newStartPosition;
+    } else if (m_bAdjustingLoopOut) {
+        mixxx::audio::FramePos newEndPosition =
+                loopInfo.endPosition + deltaFrames;
+        // Keep the loop valid, audible and inside the track: clamp the end
+        // point so it stays at least kMinimumAudibleLoopSizeFrames after the
+        // start point and never after the end of the track.
+        const mixxx::audio::FramePos minEndPosition =
+                loopInfo.startPosition + kMinimumAudibleLoopSizeFrames;
+        if (newEndPosition < minEndPosition) {
+            newEndPosition = minEndPosition;
+        }
+        if (info.trackEndPosition.isValid() &&
+                newEndPosition > info.trackEndPosition) {
+            newEndPosition = info.trackEndPosition;
+        }
+        if (newEndPosition == loopInfo.endPosition) {
+            return;
+        }
+        loopInfo.endPosition = newEndPosition;
+    } else {
+        return;
+    }
+
+    // The loop bounds changed while the playhead may be anywhere. Keep the
+    // playhead inside the adjusted loop (see LoopingControl::nextTrigger()).
+    loopInfo.seekMode = LoopSeekMode::Changed;
+    clearActiveBeatLoop();
+
+    m_loopInfo.setValue(loopInfo);
+    emit loopUpdated(loopInfo.startPosition, loopInfo.endPosition);
+    m_pCOLoopStartPosition->set(
+            loopInfo.startPosition.toEngineSamplePosMaybeInvalid());
+    m_pCOLoopEndPosition->set(
+            loopInfo.endPosition.toEngineSamplePosMaybeInvalid());
+    updateLoopCue(loopInfo);
+}
+
 void LoopingControl::setRateControl(RateControl* rateControl) {
     m_pRateControl = rateControl;
+    // The jog wheel control is owned by RateControl. It has been created at
+    // this point, so we can grab a reference to read it for loop point editing.
+    m_pJog = ControlObject::getControl(
+            ConfigKey(getGroup(), QStringLiteral("jog")),
+            ControlFlag::NoAssertIfMissing);
+}
+
+bool LoopingControl::isLoopAdjustJogEnabled() const {
+    return m_pCOLoopAdjustJog != nullptr && m_pCOLoopAdjustJog->toBool();
+}
+
+bool LoopingControl::isInsideActiveLoop() const {
+    const LoopInfo loopInfo = m_loopInfo.getValue();
+    const auto currentPosition = m_currentPosition.getValue();
+    return m_bLoopingEnabled &&
+            loopInfo.startPosition.isValid() &&
+            loopInfo.endPosition.isValid() &&
+            loopInfo.startPosition <= currentPosition &&
+            loopInfo.endPosition >= currentPosition;
+}
+
+void LoopingControl::updateLoopEditControl() {
+    const bool active = isLoopAdjustJogEnabled() &&
+            (m_bAdjustingLoopIn || m_bAdjustingLoopOut);
+    m_pCOLoopEdit->set(active ? 1.0 : 0.0);
+    m_pCOLoopInAdjustActive->set(m_bAdjustingLoopIn ? 1.0 : 0.0);
+    m_pCOLoopOutAdjustActive->set(m_bAdjustingLoopOut ? 1.0 : 0.0);
+}
+
+void LoopingControl::commitLoopEdit() {
+    LoopInfo loopInfo = m_loopInfo.getValue();
+    if (loopInfo.startPosition < loopInfo.endPosition) {
+        emit loopUpdated(loopInfo.startPosition, loopInfo.endPosition);
+    } else {
+        emit loopReset();
+    }
 }
 
 void LoopingControl::slotLoopOut(double pressed) {
@@ -955,37 +1192,61 @@ void LoopingControl::slotLoopOut(double pressed) {
         return;
     }
 
-    // If loop is enabled, suspend looping and set the loop out point
-    // when this button is released.
-    if (m_bLoopingEnabled) {
-        if (pressed > 0.0) {
-            m_bAdjustingLoopOut = true;
-            // Adjusting both the in and out point at the same time makes no sense
-            m_bAdjustingLoopIn = false;
-        } else {
-            // If this button was pressed to set the loop out point when loop
-            // was disabled, that will enable looping, so avoid moving the
-            // loop out point when the button is released.
-            if (!m_bLoopOutPressedWhileLoopDisabled) {
-                setLoopOutToCurrentPosition();
-                LoopInfo loopInfo = m_loopInfo.getValue();
-                if (loopInfo.startPosition < loopInfo.endPosition) {
-                    emit loopUpdated(loopInfo.startPosition, loopInfo.endPosition);
+    if (isLoopAdjustJogEnabled()) {
+        // CDJ-style jog edit is only available while the playhead is inside
+        // the active loop.
+        if (isInsideActiveLoop()) {
+            // Each press toggles the loop-out point adjustment on or off.
+            if (pressed > 0.0) {
+                if (m_bAdjustingLoopOut) {
+                    m_bAdjustingLoopOut = false;
+                    commitLoopEdit();
                 } else {
-                    emit loopReset();
+                    m_bAdjustingLoopOut = true;
+                    // Adjusting both the in and out point at the same time makes no sense
+                    m_bAdjustingLoopIn = false;
                 }
-                m_bAdjustingLoopOut = false;
-            } else {
-                m_bLoopOutPressedWhileLoopDisabled = false;
             }
+            updateLoopEditControl();
+        } else {
+            // Before entering the loop: pressing loop out sets the loop out
+            // point to the current position (creating the loop).
+            emit loopReset();
+            if (pressed > 0.0) {
+                setLoopOutToCurrentPosition();
+            }
+            m_bAdjustingLoopOut = false;
+            updateLoopEditControl();
         }
     } else {
-        emit loopReset();
-        if (pressed > 0.0) {
-            setLoopOutToCurrentPosition();
-            m_bLoopOutPressedWhileLoopDisabled = true;
+        if (m_bLoopingEnabled) {
+            // Legacy: hold the button to move the point, release to commit.
+            if (pressed > 0.0) {
+                m_bAdjustingLoopOut = true;
+                // Adjusting both the in and out point at the same time makes no sense
+                m_bAdjustingLoopIn = false;
+            } else {
+                // If this button was pressed to set the loop out point when
+                // the loop was not active, that will enable looping, so avoid
+                // moving the loop out point when the button is released.
+                if (!m_bLoopOutPressedWhileLoopDisabled) {
+                    setLoopOutToCurrentPosition();
+                    commitLoopEdit();
+                    m_bAdjustingLoopOut = false;
+                } else {
+                    m_bLoopOutPressedWhileLoopDisabled = false;
+                }
+            }
+            updateLoopEditControl();
+        } else {
+            emit loopReset();
+            if (pressed > 0.0) {
+                setLoopOutToCurrentPosition();
+                m_bLoopOutPressedWhileLoopDisabled = true;
+            }
+            m_bAdjustingLoopOut = false;
+            updateLoopEditControl();
         }
-        m_bAdjustingLoopOut = false;
     }
 }
 
@@ -1215,6 +1476,17 @@ void LoopingControl::setLoopingEnabled(bool enabled) {
 
     m_bLoopingEnabled = enabled;
     m_pCOLoopEnabled->setAndConfirm(enabled ? 1.0 : 0.0);
+    if (!enabled && isLoopAdjustJogEnabled()) {
+        // In jog edit mode a loop point is only armed while the loop is
+        // active, so clear any leftover adjustment state when the loop is
+        // deactivated. Otherwise e.g. beat jump would keep editing the loop
+        // bounds instead of moving the play position. In the legacy hold-to-
+        // adjust mode the flags mean "button held", so they must survive a
+        // transient loop deactivation.
+        m_bAdjustingLoopIn = false;
+        m_bAdjustingLoopOut = false;
+        updateLoopEditControl();
+    }
     BeatLoopingControl* pActiveBeatLoop = atomicLoadRelaxed(m_pActiveBeatLoop);
     if (pActiveBeatLoop != nullptr) {
         if (enabled) {
@@ -1794,6 +2066,14 @@ void LoopingControl::slotBeatJump(double beats) {
             loopInfo.endPosition >= currentPosition) {
         // If inside an active loop, move loop
         slotLoopMove(beats);
+    } else if (isLoopAdjustJogEnabled() && isInsideActiveLoop() &&
+            (m_bAdjustingLoopIn || m_bAdjustingLoopOut)) {
+        // A loop point is armed for jog editing; move that point by the set
+        // number of beats instead of moving the play position. This is only
+        // valid while the playhead is inside the active loop; otherwise a
+        // stale armed state (e.g. after the loop was deactivated) must fall
+        // through to the normal beat jump below.
+        moveLoopPointByBeats(beats);
     } else {
         // seekExact bypasses Quantize, because a beat jump is implicit quantized
         const auto seekPosition = pBeats->findNBeatsFromPosition(currentPosition, beats);

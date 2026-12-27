@@ -147,6 +147,10 @@ private:
   ControlObject* m_pVCScratching;
   ControlObject* m_pVCMode;
 
+  // Set while a loop point is being edited with the jog wheel, in which case
+  // the jog wheel is used to move the loop point instead of nudging the rate.
+  ControlObject* m_pLoopEdit;
+
   PollingControlProxy m_syncMode;
   PollingControlProxy m_slipEnabled;
 

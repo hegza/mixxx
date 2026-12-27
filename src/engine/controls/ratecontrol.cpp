@@ -103,6 +103,7 @@ RateControl::RateControl(const QString& group, UserSettingsPointer pConfig)
           m_pVCEnabled(nullptr),
           m_pVCScratching(nullptr),
           m_pVCMode(nullptr),
+          m_pLoopEdit(nullptr),
           m_syncMode(group, QStringLiteral("sync_mode")),
           m_slipEnabled(group, QStringLiteral("slip_enabled")),
           m_wrapAroundCount(0),
@@ -123,6 +124,10 @@ RateControl::RateControl(const QString& group, UserSettingsPointer pConfig)
                 ConfigKey(getGroup(), QStringLiteral("vinylcontrol_mode")),
                 ControlFlag::NoAssertIfMissing);
     }
+
+    m_pLoopEdit = ControlObject::getControl(
+            ConfigKey(getGroup(), QStringLiteral("loop_edit")),
+            ControlFlag::NoAssertIfMissing);
     // This is the resulting rate ratio that can be used for display or calculations.
     // The track original rate ratio is 1.
     connect(m_pRateRatio.get(),
@@ -374,6 +379,14 @@ double RateControl::getWheelFactor() const {
 }
 
 double RateControl::getJogFactor() const {
+    // While a loop point is being edited, the jog wheel moves that loop point
+    // (see LoopingControl::adjustLoopPointByJog()) instead of nudging the
+    // rate. Leave the accumulated jog value untouched for LoopingControl to
+    // consume on the same engine cycle.
+    if (m_pLoopEdit && m_pLoopEdit->toBool()) {
+        return 0.0;
+    }
+
     // FIXME: Sensitivity should be configurable separately?
     constexpr double jogSensitivity = 0.1; // Nudges during playback
     double jogValue = m_pJog->get();
@@ -417,7 +430,13 @@ double RateControl::calculateSpeed(double baserate,
         double wheelFactor = getWheelFactor();
         double jogFactor = getJogFactor();
         bool bVinylControlEnabled = m_pVCEnabled && m_pVCEnabled->toBool();
-        bool useScratch2Value = m_pScratch2Enable->toBool();
+        // While a loop point is being edited, the jog wheel (including its
+        // touch sensitive top) is used to move the loop point (see
+        // LoopingControl::adjustLoopPointByJog()). Ignore all platter/vinyl
+        // inputs (scratch2, vinyl control and waveform scratch) so the playback
+        // keeps running instead of scratching.
+        const bool loopEditActive = m_pLoopEdit && m_pLoopEdit->toBool();
+        bool useScratch2Value = !loopEditActive && m_pScratch2Enable->toBool();
 
         // By default scratch2_enable is enough to determine if the user is
         // scratching or not. Moving platter controllers have to disable
@@ -427,7 +446,7 @@ double RateControl::calculateSpeed(double baserate,
             *pReportScratching = true;
         }
 
-        if (bVinylControlEnabled) {
+        if (bVinylControlEnabled && !loopEditActive) {
             if (m_pVCScratching && m_pVCScratching->toBool()) {
                 *pReportScratching = true;
             }
@@ -479,8 +498,10 @@ double RateControl::calculateSpeed(double baserate,
         // Reset count after use.
         m_wrapAroundCount = 0;
 
-        // If waveform scratch is enabled, override all other controls
-        if (m_pScratchController->isEnabled()) {
+        // If waveform scratch is enabled, override all other controls, unless
+        // a loop point is being edited in which case the platter touch is
+        // ignored so the loop adjustment keeps working.
+        if (m_pScratchController->isEnabled() && !loopEditActive) {
             rate = m_pScratchController->getRate();
             *pReportScratching = true;
         } else {

@@ -162,8 +162,15 @@ class LoopingControl : public EngineControl {
   private:
     void setLoopingEnabled(bool enabled);
     void repeatToggled(double value);
-    void setLoopInToCurrentPosition();
+    void setLoopInToCurrentPosition(bool clearLoopOut);
     void setLoopOutToCurrentPosition();
+    void adjustLoopPointByJog();
+    void adjustLoopPointByFrames(mixxx::audio::FrameDiff_t deltaFrames);
+    void moveLoopPointByBeats(double beats);
+    bool isLoopAdjustJogEnabled() const;
+    bool isInsideActiveLoop() const;
+    void updateLoopEditControl();
+    void commitLoopEdit();
 
     void storeLoopInfo();
     void restoreLoopInfo();
@@ -225,6 +232,11 @@ class LoopingControl : public EngineControl {
     RateControl* m_pRateControl;
     ControlObject* m_pPlayButton;
     ControlObject* m_pRepeatButton;
+    ControlObject* m_pJog;
+    ControlObject* m_pCOLoopEdit;
+    ControlPushButton* m_pCOLoopAdjustJog;
+    ControlObject* m_pCOLoopInAdjustActive;
+    ControlObject* m_pCOLoopOutAdjustActive;
 
     bool m_bLoopingEnabled;
     bool m_bLoopRollActive;
