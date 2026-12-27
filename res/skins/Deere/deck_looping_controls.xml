@@ -53,33 +53,45 @@
         <Children>
           <WidgetGroup><Size>4f,0min</Size></WidgetGroup>
 
-          <Template src="skin:left_right_1state_button.xml">
+          <Template src="skin:left_right_display_2state_button.xml">
             <SetVariable name="TooltipId">loop_in</SetVariable>
             <SetVariable name="ObjectName">LoopIn</SetVariable>
             <SetVariable name="MinimumSize"><Variable name="SquareButtonMinimumSize"/></SetVariable>
             <SetVariable name="MaximumSize"><Variable name="SquareButtonMaximumSize"/></SetVariable>
             <SetVariable name="SizePolicy"><Variable name="SquareButtonSizePolicy"/></SetVariable>
+            <SetVariable name="LeftClickIsPushButton">true</SetVariable>
+            <SetVariable name="RightClickIsPushButton">true</SetVariable>
             <SetVariable name="state_0_text"></SetVariable>
             <SetVariable name="state_0_pressed">icon/ic_loop_in_48px.svg</SetVariable>
             <SetVariable name="state_0_unpressed">icon/ic_loop_in_48px.svg</SetVariable>
+            <SetVariable name="state_1_text"></SetVariable>
+            <SetVariable name="state_1_pressed">icon/ic_loop_in_48px.svg</SetVariable>
+            <SetVariable name="state_1_unpressed">icon/ic_loop_in_48px.svg</SetVariable>
             <SetVariable name="left_connection_control"><Variable name="group"/>,loop_in</SetVariable>
             <SetVariable name="right_connection_control"><Variable name="group"/>,loop_in_goto</SetVariable>
+            <SetVariable name="display_connection_control"><Variable name="group"/>,loop_in_adjust_active</SetVariable>
           </Template>
 
           <!-- Workaround for layout spacing -->
           <WidgetGroup><Size>2f,0min</Size></WidgetGroup>
 
-          <Template src="skin:left_right_1state_button.xml">
+          <Template src="skin:left_right_display_2state_button.xml">
             <SetVariable name="TooltipId">loop_out</SetVariable>
             <SetVariable name="ObjectName">LoopOut</SetVariable>
             <SetVariable name="MinimumSize"><Variable name="SquareButtonMinimumSize"/></SetVariable>
             <SetVariable name="MaximumSize"><Variable name="SquareButtonMaximumSize"/></SetVariable>
             <SetVariable name="SizePolicy"><Variable name="SquareButtonSizePolicy"/></SetVariable>
+            <SetVariable name="LeftClickIsPushButton">true</SetVariable>
+            <SetVariable name="RightClickIsPushButton">true</SetVariable>
             <SetVariable name="state_0_text"></SetVariable>
             <SetVariable name="state_0_pressed">icon/ic_loop_out_48px.svg</SetVariable>
             <SetVariable name="state_0_unpressed">icon/ic_loop_out_48px.svg</SetVariable>
+            <SetVariable name="state_1_text"></SetVariable>
+            <SetVariable name="state_1_pressed">icon/ic_loop_out_48px.svg</SetVariable>
+            <SetVariable name="state_1_unpressed">icon/ic_loop_out_48px.svg</SetVariable>
             <SetVariable name="left_connection_control"><Variable name="group"/>,loop_out</SetVariable>
             <SetVariable name="right_connection_control"><Variable name="group"/>,loop_out_goto</SetVariable>
+            <SetVariable name="display_connection_control"><Variable name="group"/>,loop_out_adjust_active</SetVariable>
           </Template>
 
           <!-- Workaround for layout spacing -->
@@ -98,6 +110,24 @@
             <SetVariable name="state_1_pressed">icon/ic_loop_anchor_end.svg</SetVariable>
             <SetVariable name="state_1_unpressed">icon/ic_loop_anchor_end.svg</SetVariable>
             <SetVariable name="left_connection_control"><Variable name="group"/>,loop_anchor</SetVariable>
+          </Template>
+
+          <!-- Workaround for layout spacing -->
+          <WidgetGroup><Size>2f,0min</Size></WidgetGroup>
+
+          <Template src="skin:left_2state_button.xml">
+            <SetVariable name="TooltipId">loop_adjust_jog</SetVariable>
+            <SetVariable name="ObjectName">LoopAdjustJog</SetVariable>
+            <SetVariable name="MinimumSize"><Variable name="SquareButtonMinimumSize"/></SetVariable>
+            <SetVariable name="MaximumSize"><Variable name="SquareButtonMaximumSize"/></SetVariable>
+            <SetVariable name="SizePolicy"><Variable name="SquareButtonSizePolicy"/></SetVariable>
+            <SetVariable name="state_0_text"></SetVariable>
+            <SetVariable name="state_0_pressed">icon/ic_loop_jog_48px.svg</SetVariable>
+            <SetVariable name="state_0_unpressed">icon/ic_loop_jog_48px.svg</SetVariable>
+            <SetVariable name="state_1_text"></SetVariable>
+            <SetVariable name="state_1_pressed">icon/ic_loop_jog_48px.svg</SetVariable>
+            <SetVariable name="state_1_unpressed">icon/ic_loop_jog_48px.svg</SetVariable>
+            <SetVariable name="left_connection_control"><Variable name="group"/>,loop_adjust_jog</SetVariable>
           </Template>
 
           <!-- Workaround for layout spacing -->

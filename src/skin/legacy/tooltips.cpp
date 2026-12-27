@@ -814,20 +814,25 @@ void Tooltips::addStandardTooltips() {
     add("loop_in")
             << tr("Loop-In Marker")
             << QString("%1: %2").arg(leftClick + " " + loopInactive,
-                      tr("Sets the track Loop-In Marker to the current play position."))
+                       tr("Sets the track Loop-In Marker to the current play "
+                          "position."))
             << quantizeSnap
             << QString("%1: %2").arg(leftClick + " " + loopActive,
-                      tr("Press and hold to move Loop-In Marker."))
+                       tr("Click to arm the Loop-In Marker for adjustment with "
+                          "the jog wheel or beatjump; click again to stop."))
             << QString("%1: %2").arg(rightClick, tr("Jump to Loop-In Marker."));
 
-    add("loop_out")
-            << tr("Loop-Out Marker")
-            << QString("%1: %2").arg(leftClick + " " + loopInactive,
-                      tr("Sets the track Loop-Out Marker to the current play position."))
-            << quantizeSnap
-            << QString("%1: %2").arg(leftClick + " " + loopActive,
-                      tr("Press and hold to move Loop-Out Marker."))
-            << QString("%1: %2").arg(rightClick, tr("Jump to Loop-Out Marker."));
+    add("loop_out") << tr("Loop-Out Marker")
+                    << QString("%1: %2").arg(leftClick + " " + loopInactive,
+                               tr("Sets the track Loop-Out Marker to the "
+                                  "current play position."))
+                    << quantizeSnap
+                    << QString("%1: %2").arg(leftClick + " " + loopActive,
+                               tr("Click to arm the Loop-Out Marker for "
+                                  "adjustment with the jog wheel or beatjump; "
+                                  "click again to stop."))
+                    << QString("%1: %2").arg(
+                               rightClick, tr("Jump to Loop-Out Marker."));
 
     add("loop_halve")
             << tr("Loop Halve")
@@ -865,6 +870,12 @@ void Tooltips::addStandardTooltips() {
             << tr("Beatloop Anchor")
             << tr("Define whether the loop is created and adjusted from its "
                   "staring point or ending point.");
+
+    add("loop_adjust_jog")
+            << tr("Loop Point Jog Edit")
+            << tr("When active, holding the Loop-In or Loop-Out button arms that "
+                  "loop point and the jog wheel trims it in real time instead of "
+                  "the point following the play position.");
 
     add("beatjump_size")
             << tr("Beatjump/Loop Move Size")
