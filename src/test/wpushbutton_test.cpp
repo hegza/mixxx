@@ -57,3 +57,32 @@ TEST_F(WPushButtonTest, LongPressLatchTest) {
 
     ASSERT_EQ(1.0, pushButton.getControlParameterLeft());
 }
+
+TEST_F(WPushButtonTest, ToggleLatchTest) {
+    ControlPushButton toggleControl = ControlPushButton(
+            ConfigKey(QStringLiteral("[Test]"), QStringLiteral("toggle")));
+    toggleControl.setButtonMode(mixxx::control::ButtonMode::Toggle);
+    WPushButton toggleButton = WPushButton(nullptr,
+            mixxx::control::ButtonMode::Toggle,
+            mixxx::control::ButtonMode::Push);
+    toggleButton.setStates(2);
+    toggleButton.addConnection(
+            std::make_unique<ControlParameterWidgetConnection>(
+                    &toggleButton,
+                    toggleControl.getKey(),
+                    nullptr,
+                    ControlParameterWidgetConnection::DIR_FROM_AND_TO_WIDGET,
+                    ControlParameterWidgetConnection::EMIT_ON_PRESS_AND_RELEASE),
+            WBaseWidget::ConnectionSide::Left);
+
+    QTestEventList events;
+    events.addMousePress(Qt::LeftButton);
+    events.addDelay(50);
+    events.addMouseRelease(Qt::LeftButton);
+
+    events.simulate(&toggleButton);
+    ASSERT_EQ(1.0, toggleButton.getControlParameterLeft());
+
+    events.simulate(&toggleButton);
+    ASSERT_EQ(0.0, toggleButton.getControlParameterLeft());
+}

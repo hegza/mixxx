@@ -36,6 +36,8 @@ class LoopingControlTest : public MockedEngineBackendTest {
         m_pTrackSamples->set(kTrackEndPosition.toEngineSamplePos());
         m_pButtonLoopIn = std::make_unique<PollingControlProxy>(m_sGroup1, "loop_in");
         m_pButtonLoopOut = std::make_unique<PollingControlProxy>(m_sGroup1, "loop_out");
+        m_pJog = std::make_unique<PollingControlProxy>(m_sGroup1, "jog");
+        m_pLoopAdjustJog = std::make_unique<PollingControlProxy>(m_sGroup1, "loop_adjust_jog");
         m_pButtonLoopExit = std::make_unique<PollingControlProxy>(m_sGroup1, "loop_exit");
         m_pButtonReloopToggle = std::make_unique<PollingControlProxy>(m_sGroup1, "reloop_toggle");
         m_pButtonReloopAndStop = std::make_unique<PollingControlProxy>(m_sGroup1, "reloop_andstop");
@@ -108,6 +110,8 @@ class LoopingControlTest : public MockedEngineBackendTest {
     std::unique_ptr<PollingControlProxy> m_pTrackSamples;
     std::unique_ptr<PollingControlProxy> m_pButtonLoopIn;
     std::unique_ptr<PollingControlProxy> m_pButtonLoopOut;
+    std::unique_ptr<PollingControlProxy> m_pJog;
+    std::unique_ptr<PollingControlProxy> m_pLoopAdjustJog;
     std::unique_ptr<PollingControlProxy> m_pButtonLoopExit;
     std::unique_ptr<PollingControlProxy> m_pButtonReloopToggle;
     std::unique_ptr<PollingControlProxy> m_pButtonReloopAndStop;
@@ -140,6 +144,26 @@ class LoopingControlTest : public MockedEngineBackendTest {
     std::unique_ptr<PollingControlProxy> m_pButtonBeatLoopRoll2Activate;
     std::unique_ptr<PollingControlProxy> m_pButtonBeatLoopRoll4Activate;
 };
+
+TEST_F(LoopingControlTest, LoopInOutButtons_ArePushButtons) {
+    const auto* pLoopIn = qobject_cast<ControlPushButton*>(
+            ControlObject::getControl(ConfigKey(m_sGroup1, "loop_in")));
+    const auto* pLoopOut = qobject_cast<ControlPushButton*>(
+            ControlObject::getControl(ConfigKey(m_sGroup1, "loop_out")));
+    ASSERT_NE(nullptr, pLoopIn);
+    ASSERT_NE(nullptr, pLoopOut);
+    // Each press is reported as a value change to 1; the engine toggles the
+    // armed state (see slotLoopIn/slotLoopOut).
+    EXPECT_EQ(mixxx::control::ButtonMode::Push, pLoopIn->getButtonMode());
+    EXPECT_EQ(mixxx::control::ButtonMode::Push, pLoopOut->getButtonMode());
+}
+
+TEST_F(LoopingControlTest, LoopAdjustJog_IsToggleButton) {
+    const auto* pLoopAdjustJog = qobject_cast<ControlPushButton*>(
+            ControlObject::getControl(ConfigKey(m_sGroup1, "loop_adjust_jog")));
+    ASSERT_NE(nullptr, pLoopAdjustJog);
+    EXPECT_EQ(mixxx::control::ButtonMode::Toggle, pLoopAdjustJog->getButtonMode());
+}
 
 TEST_F(LoopingControlTest, LoopSet) {
     m_pLoopStartPoint->set(mixxx::audio::kStartFramePos.toEngineSamplePos());
@@ -308,6 +332,243 @@ TEST_F(LoopingControlTest, LoopOutButton_AdjustLoopOutPointInsideLoop) {
     setCurrentPosition(mixxx::audio::FramePos{1500});
     m_pButtonLoopOut->set(0);
     EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{1500}, m_pLoopEndPoint);
+}
+
+TEST_F(LoopingControlTest, LoopInButton_JogAdjustsLoopInPointForward) {
+    m_pLoopAdjustJog->set(1.0);
+    m_pQuantizeEnabled->set(0);
+    m_pLoopStartPoint->set(mixxx::audio::FramePos{1000}.toEngineSamplePos());
+    m_pLoopEndPoint->set(mixxx::audio::FramePos{2000}.toEngineSamplePos());
+    m_pButtonReloopToggle->set(1);
+    m_pButtonReloopToggle->set(0);
+    setCurrentPosition(mixxx::audio::FramePos{1500});
+    // Press to arm the loop-in point.
+    m_pButtonLoopIn->set(1.0);
+    m_pButtonLoopIn->set(0.0);
+    m_pJog->set(2.0);
+    ProcessBuffer();
+    // Press again to disarm.
+    m_pButtonLoopIn->set(1.0);
+    m_pButtonLoopIn->set(0.0);
+    EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{1200}, m_pLoopStartPoint);
+    EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{2000}, m_pLoopEndPoint);
+}
+
+TEST_F(LoopingControlTest, LoopInButton_JogAdjustsLoopInPointBackward) {
+    m_pLoopAdjustJog->set(1.0);
+    m_pQuantizeEnabled->set(0);
+    m_pLoopStartPoint->set(mixxx::audio::FramePos{1000}.toEngineSamplePos());
+    m_pLoopEndPoint->set(mixxx::audio::FramePos{2000}.toEngineSamplePos());
+    m_pButtonReloopToggle->set(1);
+    m_pButtonReloopToggle->set(0);
+    setCurrentPosition(mixxx::audio::FramePos{1500});
+    // Press to arm the loop-in point.
+    m_pButtonLoopIn->set(1.0);
+    m_pButtonLoopIn->set(0.0);
+    m_pJog->set(-2.0);
+    ProcessBuffer();
+    // Press again to disarm.
+    m_pButtonLoopIn->set(1.0);
+    m_pButtonLoopIn->set(0.0);
+    EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{800}, m_pLoopStartPoint);
+    EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{2000}, m_pLoopEndPoint);
+}
+
+TEST_F(LoopingControlTest, LoopOutButton_JogAdjustsLoopOutPointForward) {
+    m_pLoopAdjustJog->set(1.0);
+    m_pQuantizeEnabled->set(0);
+    m_pLoopStartPoint->set(mixxx::audio::FramePos{1000}.toEngineSamplePos());
+    m_pLoopEndPoint->set(mixxx::audio::FramePos{2000}.toEngineSamplePos());
+    m_pButtonReloopToggle->set(1);
+    m_pButtonReloopToggle->set(0);
+    setCurrentPosition(mixxx::audio::FramePos{1500});
+    // Press to arm the loop-out point.
+    m_pButtonLoopOut->set(1.0);
+    m_pButtonLoopOut->set(0.0);
+    m_pJog->set(3.0);
+    ProcessBuffer();
+    // Press again to disarm.
+    m_pButtonLoopOut->set(1.0);
+    m_pButtonLoopOut->set(0.0);
+    EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{1000}, m_pLoopStartPoint);
+    EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{2300}, m_pLoopEndPoint);
+}
+
+TEST_F(LoopingControlTest, LoopOutButton_JogAdjustsLoopOutPointBackward) {
+    m_pLoopAdjustJog->set(1.0);
+    m_pQuantizeEnabled->set(0);
+    m_pLoopStartPoint->set(mixxx::audio::FramePos{1000}.toEngineSamplePos());
+    m_pLoopEndPoint->set(mixxx::audio::FramePos{2000}.toEngineSamplePos());
+    m_pButtonReloopToggle->set(1);
+    m_pButtonReloopToggle->set(0);
+    setCurrentPosition(mixxx::audio::FramePos{1500});
+    // Press to arm the loop-out point.
+    m_pButtonLoopOut->set(1.0);
+    m_pButtonLoopOut->set(0.0);
+    m_pJog->set(-3.0);
+    ProcessBuffer();
+    // Press again to disarm.
+    m_pButtonLoopOut->set(1.0);
+    m_pButtonLoopOut->set(0.0);
+    EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{1000}, m_pLoopStartPoint);
+    EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{1700}, m_pLoopEndPoint);
+}
+
+TEST_F(LoopingControlTest, LoopInButton_BeatjumpMovesLoopInPoint) {
+    m_pLoopAdjustJog->set(1.0);
+    const auto bpm = mixxx::Bpm{120};
+    m_pTrack1->trySetBpm(bpm);
+    ProcessBuffer();
+    const mixxx::audio::FrameDiff_t beatLengthFrames = 60.0 * 44100.0 / bpm.value();
+
+    // Create a loop and place the playhead inside it.
+    m_pLoopStartPoint->set(mixxx::audio::FramePos{beatLengthFrames}.toEngineSamplePos());
+    m_pLoopEndPoint->set(mixxx::audio::FramePos{beatLengthFrames * 16}.toEngineSamplePos());
+    m_pButtonReloopToggle->set(1);
+    m_pButtonReloopToggle->set(0);
+    setCurrentPosition(mixxx::audio::FramePos{beatLengthFrames * 8});
+
+    // Press to arm the loop-in point.
+    m_pButtonLoopIn->set(1.0);
+    m_pButtonLoopIn->set(0.0);
+    m_pBeatJumpSize->set(1.0);
+    m_pButtonBeatJumpForward->set(1.0);
+    m_pButtonBeatJumpForward->set(0.0);
+    ProcessBuffer();
+    // Press again to disarm.
+    m_pButtonLoopIn->set(1.0);
+    m_pButtonLoopIn->set(0.0);
+    EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{beatLengthFrames * 2}, m_pLoopStartPoint);
+    EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{beatLengthFrames * 16}, m_pLoopEndPoint);
+}
+
+TEST_F(LoopingControlTest, LoopOutButton_BeatjumpMovesLoopOutPoint) {
+    m_pLoopAdjustJog->set(1.0);
+    const auto bpm = mixxx::Bpm{120};
+    m_pTrack1->trySetBpm(bpm);
+    ProcessBuffer();
+    const mixxx::audio::FrameDiff_t beatLengthFrames = 60.0 * 44100.0 / bpm.value();
+
+    // Create a loop and place the playhead inside it.
+    m_pLoopStartPoint->set(mixxx::audio::FramePos{beatLengthFrames}.toEngineSamplePos());
+    m_pLoopEndPoint->set(mixxx::audio::FramePos{beatLengthFrames * 16}.toEngineSamplePos());
+    m_pButtonReloopToggle->set(1);
+    m_pButtonReloopToggle->set(0);
+    setCurrentPosition(mixxx::audio::FramePos{beatLengthFrames * 8});
+
+    // Press to arm the loop-out point.
+    m_pButtonLoopOut->set(1.0);
+    m_pButtonLoopOut->set(0.0);
+    m_pBeatJumpSize->set(1.0);
+    m_pButtonBeatJumpBackward->set(1.0);
+    m_pButtonBeatJumpBackward->set(0.0);
+    ProcessBuffer();
+    // Press again to disarm.
+    m_pButtonLoopOut->set(1.0);
+    m_pButtonLoopOut->set(0.0);
+    EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{beatLengthFrames}, m_pLoopStartPoint);
+    EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{beatLengthFrames * 15}, m_pLoopEndPoint);
+}
+
+TEST_F(LoopingControlTest, BeatjumpAfterLoopDeactivatedDoesNotEditLoop) {
+    m_pLoopAdjustJog->set(1.0);
+    const auto bpm = mixxx::Bpm{120};
+    m_pTrack1->trySetBpm(bpm);
+    ProcessBuffer();
+    const mixxx::audio::FrameDiff_t beatLengthFrames = 60.0 * 44100.0 / bpm.value();
+
+    // Create a loop and place the playhead inside it.
+    m_pLoopStartPoint->set(mixxx::audio::FramePos{beatLengthFrames}.toEngineSamplePos());
+    m_pLoopEndPoint->set(mixxx::audio::FramePos{beatLengthFrames * 16}.toEngineSamplePos());
+    m_pButtonReloopToggle->set(1);
+    m_pButtonReloopToggle->set(0);
+    setCurrentPosition(mixxx::audio::FramePos{beatLengthFrames * 8});
+
+    // Arm the loop-in point.
+    m_pButtonLoopIn->set(1.0);
+    m_pButtonLoopIn->set(0.0);
+    const auto* pLoopInAdjustActive = ControlObject::getControl(
+            ConfigKey(m_sGroup1, "loop_in_adjust_active"));
+    ASSERT_NE(nullptr, pLoopInAdjustActive);
+    ASSERT_TRUE(pLoopInAdjustActive->toBool());
+
+    // Deactivate the loop while the point is still armed.
+    m_pButtonReloopToggle->set(1.0);
+    m_pButtonReloopToggle->set(0.0);
+    EXPECT_FALSE(isLoopEnabled());
+    EXPECT_FALSE(pLoopInAdjustActive->toBool());
+
+    // Beat jump must move the playhead, not edit the inactive loop bounds.
+    m_pBeatJumpSize->set(1.0);
+    m_pButtonBeatJumpForward->set(1.0);
+    m_pButtonBeatJumpForward->set(0.0);
+    ProcessBuffer();
+    EXPECT_FRAMEPOS_EQ(currentFramePos(), mixxx::audio::FramePos{beatLengthFrames * 9});
+    EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{beatLengthFrames}, m_pLoopStartPoint);
+    EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{beatLengthFrames * 16}, m_pLoopEndPoint);
+}
+
+TEST_F(LoopingControlTest, LoopInOutButtons_ToggleOnPress) {
+    m_pLoopAdjustJog->set(1.0);
+    m_pQuantizeEnabled->set(0);
+    m_pLoopStartPoint->set(mixxx::audio::FramePos{1000}.toEngineSamplePos());
+    m_pLoopEndPoint->set(mixxx::audio::FramePos{2000}.toEngineSamplePos());
+    m_pButtonReloopToggle->set(1);
+    m_pButtonReloopToggle->set(0);
+    setCurrentPosition(mixxx::audio::FramePos{1500});
+
+    const auto* pLoopInAdjustActive = ControlObject::getControl(
+            ConfigKey(m_sGroup1, "loop_in_adjust_active"));
+    ASSERT_NE(nullptr, pLoopInAdjustActive);
+
+    // The first press arms the loop-in point and it stays armed after release.
+    m_pButtonLoopIn->set(1.0);
+    EXPECT_TRUE(pLoopInAdjustActive->toBool());
+    m_pButtonLoopIn->set(0.0);
+    EXPECT_TRUE(pLoopInAdjustActive->toBool());
+
+    // The second press disarms.
+    m_pButtonLoopIn->set(1.0);
+    EXPECT_FALSE(pLoopInAdjustActive->toBool());
+    m_pButtonLoopIn->set(0.0);
+    EXPECT_FALSE(pLoopInAdjustActive->toBool());
+}
+
+TEST_F(LoopingControlTest, LoopInButton_DoesNotReuseSavedLoopEnd) {
+    m_pQuantizeEnabled->set(0);
+    // A saved loop (e.g. from a loop hot cue) is restored on track load but is
+    // not active.
+    m_pLoopStartPoint->set(mixxx::audio::FramePos{1000}.toEngineSamplePos());
+    m_pLoopEndPoint->set(mixxx::audio::FramePos{2000}.toEngineSamplePos());
+    EXPECT_FALSE(isLoopEnabled());
+    // Press loop_in at a position before the saved loop end. This must not
+    // create a loop; the loop out point must be cleared.
+    setCurrentPosition(mixxx::audio::FramePos{500});
+    m_pButtonLoopIn->set(1.0);
+    m_pButtonLoopIn->set(0.0);
+    EXPECT_FALSE(isLoopEnabled());
+    EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{500}, m_pLoopStartPoint);
+    EXPECT_EQ(-1, m_pLoopEndPoint->get());
+}
+
+TEST_F(LoopingControlTest, LoopInButton_CatchingLoopMovesLoopStart) {
+    m_pLoopAdjustJog->set(1.0);
+    m_pQuantizeEnabled->set(0);
+    // A loop that is active but ahead of the playhead (a "catching loop").
+    m_pLoopStartPoint->set(mixxx::audio::FramePos{1000}.toEngineSamplePos());
+    m_pLoopEndPoint->set(mixxx::audio::FramePos{2000}.toEngineSamplePos());
+    m_pButtonReloopToggle->set(1);
+    m_pButtonReloopToggle->set(0);
+    setCurrentPosition(mixxx::audio::FramePos{50});
+    EXPECT_TRUE(isLoopEnabled());
+    // Pressing loop_in before entering the loop moves the loop start to the
+    // current position and clears the loop out point instead of arming the
+    // jog adjustment.
+    m_pButtonLoopIn->set(1.0);
+    m_pButtonLoopIn->set(0.0);
+    EXPECT_FALSE(isLoopEnabled());
+    EXPECT_FRAMEPOS_EQ_CONTROL(mixxx::audio::FramePos{50}, m_pLoopStartPoint);
+    EXPECT_EQ(-1, m_pLoopEndPoint->get());
 }
 
 TEST_F(LoopingControlTest, LoopInOutButtons_QuantizeEnabled) {
