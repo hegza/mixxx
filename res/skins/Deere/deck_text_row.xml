@@ -77,6 +77,17 @@
                     </Connection>
                   </Label>
 
+                  <Label>
+                    <ObjectName>NanoKontrol2Indicator</ObjectName>
+                    <Size>30f,18f</Size>
+                    <Alignment>center</Alignment>
+                    <Text>NK2</Text>
+                    <Connection>
+                      <ConfigKey><Variable name="group"/>,nanokontrol2_stems_active</ConfigKey>
+                      <BindProperty>visible</BindProperty>
+                    </Connection>
+                  </Label>
+
                   <WidgetGroup>
                     <ObjectName>BpmKeyEditRowExpanded</ObjectName>
                     <Layout>horizontal</Layout>

@@ -22,6 +22,24 @@
   color: #FFFFFF;
 }
 
+/* nanoKONTROL2 stems controller target indicator (deck title badge) */
+#DeckTextRow #TitleGutter #NanoKontrol2Indicator {
+  color: #000000;
+  background-color: #BFFF00;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: bold;
+  padding: 1px 3px;
+  margin: 0px 2px;
+  qproperty-alignment: 'AlignCenter';
+}
+
+/* nanoKONTROL2 stems controller target indicator (stems panel): tint the
+   theme gray slightly toward lime green when this deck is targeted */
+#StemControls[highlight="1"] {
+  background-color: #444B2D;
+}
+
 /*******************************************************************************
  ** BORDER *********************************************************************
  *******************************************************************************/

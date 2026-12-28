@@ -150,5 +150,9 @@
       <ConfigKey persist="true">[Skin],show_stem_controls</ConfigKey>
       <BindProperty>visible</BindProperty>
     </Connection>
+    <Connection>
+      <ConfigKey>[Channel<Variable name="ChanNum"/>],nanokontrol2_stems_active</ConfigKey>
+      <BindProperty>highlight</BindProperty>
+    </Connection>
   </WidgetGroup><!-- StemControls -->
 </Template>
