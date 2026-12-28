@@ -123,6 +123,8 @@ class EngineDeck : public EngineChannel, public AudioDestination {
     // Begin vinyl passthrough fields
     QScopedPointer<ControlObject> m_pInputConfigured;
     QScopedPointer<ControlObject> m_pPadMode;
+    // Non-zero while a nanoKONTROL2 stems mapping is targeting this deck.
+    QScopedPointer<ControlObject> m_pNanoKontrol2StemsActive;
     ControlPushButton* m_pPassing;
     bool m_bPassthroughIsActive;
     bool m_bPassthroughWasActive;

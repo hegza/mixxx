@@ -14,14 +14,15 @@
 #include "util/assert.h"
 #include "util/sample.h"
 
-EngineDeck::EngineDeck(
-        const ChannelHandleAndGroup& handleGroup,
+EngineDeck::EngineDeck(const ChannelHandleAndGroup& handleGroup,
         UserSettingsPointer pConfig,
         EngineMixer* pMixingEngine,
         EffectsManager* pEffectsManager,
         EngineChannel::ChannelOrientation defaultOrientation,
         bool primaryDeck)
-        : EngineChannel(handleGroup, defaultOrientation, pEffectsManager,
+        : EngineChannel(handleGroup,
+                  defaultOrientation,
+                  pEffectsManager,
                   /*isTalkoverChannel*/ false,
                   primaryDeck),
           m_pConfig(pConfig),
@@ -29,9 +30,13 @@ EngineDeck::EngineDeck(
           m_stemClonedState(false),
           m_activeStemCount(0),
 #endif
-          m_pInputConfigured(new ControlObject(ConfigKey(getGroup(), "input_configured"))),
-          m_pPassing(new ControlPushButton(ConfigKey(getGroup(), "passthrough"))),
-          m_pPadMode(new ControlObject(ConfigKey(getGroup(), "pad_mode"))) {
+          m_pInputConfigured(
+                  new ControlObject(ConfigKey(getGroup(), "input_configured"))),
+          m_pPadMode(new ControlObject(ConfigKey(getGroup(), "pad_mode"))),
+          m_pNanoKontrol2StemsActive(new ControlObject(
+                  ConfigKey(getGroup(), "nanokontrol2_stems_active"))),
+          m_pPassing(
+                  new ControlPushButton(ConfigKey(getGroup(), "passthrough"))) {
     m_pInputConfigured->setReadOnly();
     // Set up passthrough utilities and fields
     m_pPassing->setButtonMode(mixxx::control::ButtonMode::PowerWindow);
