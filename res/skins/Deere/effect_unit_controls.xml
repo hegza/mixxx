@@ -206,6 +206,17 @@
                 <SetVariable name="state_1_unpressed">icon/ic_headphones_48px.svg</SetVariable>
                 <SetVariable name="left_connection_control">[EffectRack1_EffectUnit<Variable name="EffectUnit"/>],group_[Headphone]_enable</SetVariable>
               </Template>
+
+              <Label>
+                <ObjectName>NanoKontrol2FxIndicator</ObjectName>
+                <Size>35f,14f</Size>
+                <Alignment>center</Alignment>
+                <Text>NK2</Text>
+                <Connection>
+                  <ConfigKey><Variable name="group"/>,controller_input_active</ConfigKey>
+                  <BindProperty>visible</BindProperty>
+                </Connection>
+              </Label>
             </Children>
           </WidgetGroup>
 

@@ -40,6 +40,18 @@
   background-color: #444B2D;
 }
 
+/* nanoKONTROL2 stems controller target indicator (effect unit badge) */
+#NanoKontrol2FxIndicator {
+  color: #000000;
+  background-color: #BFFF00;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: bold;
+  padding: 1px 3px;
+  margin: 0px 2px;
+  qproperty-alignment: 'AlignCenter';
+}
+
 /*******************************************************************************
  ** BORDER *********************************************************************
  *******************************************************************************/
