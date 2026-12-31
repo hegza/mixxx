@@ -99,22 +99,32 @@
                 </Connection>
               </WidgetGroup>
 
-              <!-- Show Label if no stems -->
+              <!-- Show Label if a track without stems is loaded -->
               <WidgetGroup>
                 <Layout>vertical</Layout>
                 <SizePolicy>min,min</SizePolicy>
                 <Children>
-                  <WidgetGroup><Size>0min,1me</Size></WidgetGroup>
-                  <Label>
-                    <ObjectName>StemLabelEmpty</ObjectName>
-                    <Text>Track has no STEMs</Text>
-                    <Alignment>center</Alignment>
-                  </Label>
-                  <WidgetGroup><Size>0min,1me</Size></WidgetGroup>
+                  <WidgetGroup>
+                    <Layout>vertical</Layout>
+                    <SizePolicy>min,min</SizePolicy>
+                    <Children>
+                      <WidgetGroup><Size>0min,1me</Size></WidgetGroup>
+                      <Label>
+                        <ObjectName>StemLabelEmpty</ObjectName>
+                        <Text>Track has no STEMs</Text>
+                        <Alignment>center</Alignment>
+                      </Label>
+                      <WidgetGroup><Size>0min,1me</Size></WidgetGroup>
+                    </Children>
+                    <Connection>
+                      <ConfigKey>[Channel<Variable name="ChanNum"/>],stem_count</ConfigKey>
+                      <Transform><Not/></Transform>
+                      <BindProperty>visible</BindProperty>
+                    </Connection>
+                  </WidgetGroup>
                 </Children>
                 <Connection>
-                  <ConfigKey>[Channel<Variable name="ChanNum"/>],stem_count</ConfigKey>
-                  <Transform><Not/></Transform>
+                  <ConfigKey>[Channel<Variable name="ChanNum"/>],track_loaded</ConfigKey>
                   <BindProperty>visible</BindProperty>
                 </Connection>
               </WidgetGroup>
